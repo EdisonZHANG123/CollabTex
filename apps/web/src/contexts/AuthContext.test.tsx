@@ -514,6 +514,116 @@ describe("AuthContext", () => {
     vi.restoreAllMocks();
   });
 
+  it("login() cancels in-flight verifyAuth — verifyAuth response is ignored", async () => {
+    localStorage.setItem("token", "old-token");
+
+    let resolveVerify!: (value: unknown) => void;
+    mockedApi.get.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveVerify = resolve; }),
+    );
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.isLoading).toBe(true);
+
+    const loginUser = { id: "2", email: "bob@b.com", name: "Bob" };
+    mockedApi.post.mockResolvedValue({ token: "bob-token", user: loginUser });
+
+    await act(async () => {
+      await result.current.login("bob@b.com", "password");
+    });
+
+    expect(result.current.user).toEqual(loginUser);
+    expect(result.current.token).toBe("bob-token");
+
+    // verifyAuth resolves with old user — should be ignored
+    await act(async () => {
+      resolveVerify({ user: { id: "1", email: "alice@a.com", name: "Alice" } });
+    });
+
+    expect(result.current.user).toEqual(loginUser);
+    expect(result.current.token).toBe("bob-token");
+    expect(localStorage.getItem("token")).toBe("bob-token");
+  });
+
+  it("login() cancels in-flight verifyAuth that returns 401 — new token preserved", async () => {
+    localStorage.setItem("token", "expired-token");
+
+    let rejectVerify!: (err: Error) => void;
+    mockedApi.get.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectVerify = reject; }),
+    );
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.isLoading).toBe(true);
+
+    const loginUser = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.post.mockResolvedValue({ token: "new-token", user: loginUser });
+
+    await act(async () => {
+      await result.current.login("a@b.com", "password");
+    });
+
+    expect(result.current.user).toEqual(loginUser);
+    expect(localStorage.getItem("token")).toBe("new-token");
+
+    // verifyAuth 401 for OLD token arrives — must NOT clear new token
+    await act(async () => {
+      rejectVerify(new ApiError(401, "Unauthorized"));
+    });
+
+    expect(result.current.user).toEqual(loginUser);
+    expect(result.current.token).toBe("new-token");
+    expect(localStorage.getItem("token")).toBe("new-token");
+  });
+
+  it("logout() cancels in-flight verifyAuth — user stays null", async () => {
+    localStorage.setItem("token", "valid-token");
+
+    let resolveVerify!: (value: unknown) => void;
+    mockedApi.get.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveVerify = resolve; }),
+    );
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.isLoading).toBe(true);
+
+    act(() => {
+      result.current.logout();
+    });
+
+    expect(result.current.user).toBeNull();
+    expect(result.current.isLoading).toBe(false);
+
+    // verifyAuth resolves — should be ignored
+    await act(async () => {
+      resolveVerify({ user: { id: "1", email: "a@b.com", name: "Alice" } });
+    });
+
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+    expect(localStorage.getItem("token")).toBeNull();
+  });
+
+  it("login() sets isLoading to false during initial loading phase", async () => {
+    localStorage.setItem("token", "old-token");
+
+    // verifyAuth hangs forever
+    mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.isLoading).toBe(true);
+
+    const loginUser = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.post.mockResolvedValue({ token: "new-token", user: loginUser });
+
+    await act(async () => {
+      await result.current.login("a@b.com", "password");
+    });
+
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.user).toEqual(loginUser);
+  });
+
   it("useAuth throws outside provider", () => {
     expect(() => {
       renderHook(() => useAuth());

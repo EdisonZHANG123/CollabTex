@@ -62,16 +62,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const storedToken = localStorage.getItem("token");
-    if (!storedToken) {
-      // Token may have been removed between render and effect (e.g. another tab).
-      // Wrapped in queueMicrotask to satisfy react-hooks/set-state-in-effect.
-      queueMicrotask(() => setIsLoading(false));
-      return;
-    }
-
     const cancelled = { cancelled: false };
     cancelledRef.current = cancelled;
-    verifyAuth(cancelled);
+
+    if (!storedToken) {
+      // Token may have been removed between render and effect (e.g. another tab).
+      // Deferred to satisfy react-hooks/set-state-in-effect.
+      queueMicrotask(() => {
+        if (!cancelled.cancelled) setIsLoading(false);
+      });
+    } else {
+      verifyAuth(cancelled);
+    }
 
     return () => {
       cancelledRef.current.cancelled = true;
@@ -79,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = async (email: string, password: string) => {
+    cancelledRef.current.cancelled = true;
     const data = await api.post<AuthResponse>("/auth/login", {
       email,
       password,
@@ -90,9 +93,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(data.token);
     setUser(data.user);
     setAuthError(null);
+    setIsLoading(false);
   };
 
   const register = async (email: string, name: string, password: string) => {
+    cancelledRef.current.cancelled = true;
     const data = await api.post<AuthResponse>("/auth/register", {
       email,
       name,
@@ -105,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(data.token);
     setUser(data.user);
     setAuthError(null);
+    setIsLoading(false);
   };
 
   const retryAuth = () => {
@@ -122,10 +128,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
+    cancelledRef.current.cancelled = true;
     localStorage.removeItem("token");
     setToken(null);
     setUser(null);
     setAuthError(null);
+    setIsLoading(false);
   };
 
   return (
