@@ -7,6 +7,7 @@ import type {
 } from "@collab-tex/shared";
 import { api, ApiError } from "../lib/api";
 import { AuthContext } from "./AuthContextDef";
+import { router } from "../router";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -14,6 +15,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => localStorage.getItem("token"),
   );
   const [isLoading, setIsLoading] = useState(!!localStorage.getItem("token"));
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     const storedToken = localStorage.getItem("token");
@@ -36,6 +38,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(null);
           } else {
             console.error("Failed to verify authentication:", error);
+            setAuthError(
+              error instanceof ApiError ? error.message : "Network error",
+            );
           }
         }
       })
@@ -53,6 +58,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email,
       password,
     } satisfies LoginRequest);
+    if (!data.token || !data.user) {
+      throw new ApiError(0, "Invalid server response");
+    }
     localStorage.setItem("token", data.token);
     setToken(data.token);
     setUser(data.user);
@@ -64,6 +72,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name,
       password,
     } satisfies RegisterRequest);
+    if (!data.token || !data.user) {
+      throw new ApiError(0, "Invalid server response");
+    }
     localStorage.setItem("token", data.token);
     setToken(data.token);
     setUser(data.user);
@@ -73,11 +84,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem("token");
     setToken(null);
     setUser(null);
-    window.location.href = "/login";
+    router.navigate("/login");
   };
 
   return (
-    <AuthContext value={{ user, token, login, register, logout, isLoading }}>
+    <AuthContext
+      value={{ user, token, login, register, logout, isLoading, authError }}
+    >
       {children}
     </AuthContext>
   );

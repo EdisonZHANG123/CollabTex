@@ -35,11 +35,14 @@ async function request<T>(
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
     throw new ApiError(0, err instanceof Error ? err.message : "Network error");
   }
 
   if (!res.ok) {
-    let message = res.statusText;
+    let message = res.statusText || `Request failed (${res.status})`;
     let fields: Record<string, string> | undefined;
 
     try {
@@ -48,7 +51,9 @@ async function request<T>(
         if (typeof data.error === "string") {
           message = data.error;
         } else {
-          message = data.error.message ?? res.statusText;
+          message =
+            data.error.message ??
+            (res.statusText || `Request failed (${res.status})`);
           fields = data.error.fields;
         }
       }

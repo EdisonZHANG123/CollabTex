@@ -17,6 +17,11 @@ vi.mock("../lib/api", async (importOriginal) => {
   };
 });
 
+const mockNavigate = vi.fn();
+vi.mock("../router", () => ({
+  router: { navigate: (...args: unknown[]) => mockNavigate(...args) },
+}));
+
 const mockedApi = vi.mocked(api);
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -26,12 +31,6 @@ function wrapper({ children }: { children: ReactNode }) {
 beforeEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
-  // Prevent jsdom navigation errors
-  Object.defineProperty(window, "location", {
-    value: { href: "" },
-    writable: true,
-    configurable: true,
-  });
 });
 
 describe("AuthContext", () => {
@@ -64,9 +63,10 @@ describe("AuthContext", () => {
     expect(result.current.user).toBeNull();
     expect(result.current.token).toBeNull();
     expect(localStorage.getItem("token")).toBeNull();
+    expect(result.current.authError).toBeNull();
   });
 
-  it("keeps token and logs error when /me fails with network error", async () => {
+  it("sets authError and keeps token when /me fails with network error", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedApi.get.mockRejectedValue(new ApiError(0, "Network error"));
@@ -76,6 +76,7 @@ describe("AuthContext", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.user).toBeNull();
     expect(localStorage.getItem("token")).toBe("valid-token");
+    expect(result.current.authError).toBe("Network error");
     expect(consoleSpy).toHaveBeenCalledWith(
       "Failed to verify authentication:",
       expect.any(ApiError),
@@ -83,7 +84,7 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
-  it("logs error when /me fails with server error", async () => {
+  it("sets authError when /me fails with server error", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedApi.get.mockRejectedValue(new ApiError(500, "Internal Server Error"));
@@ -94,6 +95,7 @@ describe("AuthContext", () => {
     expect(result.current.user).toBeNull();
     expect(localStorage.getItem("token")).toBe("valid-token");
     expect(result.current.token).toBe("valid-token");
+    expect(result.current.authError).toBe("Internal Server Error");
     expect(consoleSpy).toHaveBeenCalledWith(
       "Failed to verify authentication:",
       expect.any(ApiError),
@@ -139,7 +141,7 @@ describe("AuthContext", () => {
     expect(mockedApi.get).not.toHaveBeenCalled();
   });
 
-  it("login() propagates errors to caller", async () => {
+  it("login() propagates errors and leaves state unchanged", async () => {
     mockedApi.post.mockRejectedValue(new ApiError(422, "Invalid credentials"));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
@@ -147,6 +149,23 @@ describe("AuthContext", () => {
     await expect(
       act(() => result.current.login("a@b.com", "wrong")),
     ).rejects.toThrow("Invalid credentials");
+
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+    expect(localStorage.getItem("token")).toBeNull();
+  });
+
+  it("login() throws on invalid server response", async () => {
+    mockedApi.post.mockResolvedValue({});
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await expect(
+      act(() => result.current.login("a@b.com", "password")),
+    ).rejects.toThrow("Invalid server response");
+
+    expect(result.current.user).toBeNull();
+    expect(localStorage.getItem("token")).toBeNull();
   });
 
   it("register() sets token and user", async () => {
@@ -172,7 +191,7 @@ describe("AuthContext", () => {
     expect(localStorage.getItem("token")).toBe("reg-token");
   });
 
-  it("register() propagates errors to caller", async () => {
+  it("register() propagates errors and leaves state unchanged", async () => {
     mockedApi.post.mockRejectedValue(
       new ApiError(422, "Email already taken"),
     );
@@ -182,9 +201,26 @@ describe("AuthContext", () => {
     await expect(
       act(() => result.current.register("taken@b.com", "Bob", "password")),
     ).rejects.toThrow("Email already taken");
+
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+    expect(localStorage.getItem("token")).toBeNull();
   });
 
-  it("logout() clears state, localStorage, and redirects", async () => {
+  it("register() throws on invalid server response", async () => {
+    mockedApi.post.mockResolvedValue({ token: "t" });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await expect(
+      act(() => result.current.register("a@b.com", "Bob", "password")),
+    ).rejects.toThrow("Invalid server response");
+
+    expect(result.current.user).toBeNull();
+    expect(localStorage.getItem("token")).toBeNull();
+  });
+
+  it("logout() clears state, localStorage, and navigates", async () => {
     localStorage.setItem("token", "valid-token");
     const user = { id: "1", email: "a@b.com", name: "Alice" };
     mockedApi.get.mockResolvedValue({ user });
@@ -199,7 +235,7 @@ describe("AuthContext", () => {
     expect(result.current.user).toBeNull();
     expect(result.current.token).toBeNull();
     expect(localStorage.getItem("token")).toBeNull();
-    expect(window.location.href).toBe("/login");
+    expect(mockNavigate).toHaveBeenCalledWith("/login");
   });
 
   it("useAuth throws outside provider", () => {

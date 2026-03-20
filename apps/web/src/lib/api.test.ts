@@ -70,6 +70,20 @@ describe("api", () => {
     expect(result).toEqual({ id: 1, name: "updated" });
   });
 
+  it("sends DELETE with correct method", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 204,
+      json: () => Promise.reject(new Error("no body")),
+    });
+    await api.delete("/items/1");
+    expect(mockFetch).toHaveBeenCalledWith("/api/items/1", {
+      method: "DELETE",
+      headers: {},
+      body: undefined,
+    });
+  });
+
   it("parses and returns JSON response", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ id: 1, name: "test" }));
     const result = await api.get("/items/1");
@@ -115,6 +129,20 @@ describe("api", () => {
     });
   });
 
+  it("falls back to statusText when structured error has no message", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse(
+        { error: { fields: { email: "bad" } } },
+        422,
+      ),
+    );
+    await expect(api.post("/register", {})).rejects.toMatchObject({
+      status: 422,
+      message: "Error",
+      fields: { email: "bad" },
+    });
+  });
+
   it("throws ApiError with server message on 401 without side effects", async () => {
     localStorage.setItem("token", "old-token");
 
@@ -143,12 +171,39 @@ describe("api", () => {
     });
   });
 
+  it("uses fallback message when statusText is empty (HTTP/2)", async () => {
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      statusText: "",
+      json: () => Promise.reject(new Error("not json")),
+    });
+    await expect(api.get("/broken")).rejects.toMatchObject({
+      status: 500,
+      message: "Request failed (500)",
+    });
+  });
+
   it("throws ApiError with original error message on network failure", async () => {
     mockFetch.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(api.get("/offline")).rejects.toMatchObject({
       status: 0,
       message: "Failed to fetch",
     });
+  });
+
+  it("falls back to 'Network error' for non-Error thrown values", async () => {
+    mockFetch.mockRejectedValue("connection refused");
+    await expect(api.get("/offline")).rejects.toMatchObject({
+      status: 0,
+      message: "Network error",
+    });
+  });
+
+  it("rethrows AbortError without wrapping", async () => {
+    const abortError = new DOMException("The operation was aborted", "AbortError");
+    mockFetch.mockRejectedValue(abortError);
+    await expect(api.get("/cancelled")).rejects.toBe(abortError);
   });
 
   it("throws ApiError when success response has malformed JSON", async () => {
