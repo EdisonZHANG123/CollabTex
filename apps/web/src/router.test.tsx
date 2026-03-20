@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import type { AuthUser } from "@collab-tex/shared";
 
@@ -10,6 +10,13 @@ vi.mock("./contexts/useAuth", () => ({
 
 // Use the actual ProtectedRoute component (with useAuth mocked above)
 import ProtectedRoute from "./components/ProtectedRoute";
+import { useLocation } from "react-router-dom";
+
+function LoginLocationDisplay() {
+  const location = useLocation();
+  const from = (location.state as { from?: { pathname: string } })?.from;
+  return <div data-testid="from-pathname">{from?.pathname ?? ""}</div>;
+}
 
 function renderWithRouter(initialEntry: string) {
   const router = createMemoryRouter(
@@ -108,5 +115,76 @@ describe("ProtectedRoute", () => {
     renderWithRouter("/");
     expect(screen.getByText(/Authentication failed: Network error/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("retry button calls window.location.reload", () => {
+    mockUseAuth.mockReturnValue({
+      user: null,
+      isLoading: false,
+      authError: "Network error",
+    });
+    const reloadMock = vi.fn();
+    Object.defineProperty(window, "location", {
+      value: { ...window.location, reload: reloadMock },
+      writable: true,
+    });
+    renderWithRouter("/");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(reloadMock).toHaveBeenCalled();
+  });
+
+  it("go to login button clears token and redirects", () => {
+    mockUseAuth.mockReturnValue({
+      user: null,
+      isLoading: false,
+      authError: "Network error",
+    });
+    localStorage.setItem("token", "stale-token");
+    const hrefSetter = vi.fn();
+    Object.defineProperty(window, "location", {
+      value: new Proxy(window.location, {
+        set(_target, prop, value) {
+          if (prop === "href") hrefSetter(value);
+          return true;
+        },
+      }),
+      writable: true,
+      configurable: true,
+    });
+    renderWithRouter("/");
+    fireEvent.click(screen.getByRole("button", { name: "Go to Login" }));
+    expect(localStorage.getItem("token")).toBeNull();
+    expect(hrefSetter).toHaveBeenCalledWith("/login");
+  });
+
+  it("redirect to /login carries state.from with current location", () => {
+    mockUseAuth.mockReturnValue({
+      user: null,
+      isLoading: false,
+      authError: null,
+    });
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/login",
+          element: <LoginLocationDisplay />,
+        },
+        {
+          element: <ProtectedRoute />,
+          children: [
+            {
+              path: "/projects/:projectId",
+              element: <div>Project</div>,
+            },
+          ],
+        },
+      ],
+      { initialEntries: ["/projects/abc"] },
+    );
+
+    render(<RouterProvider router={router} />);
+    expect(screen.getByTestId("from-pathname").textContent).toBe(
+      "/projects/abc",
+    );
   });
 });

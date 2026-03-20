@@ -30,6 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((data) => {
         if (!cancelled) {
           if (!data.user) {
+            localStorage.removeItem("token");
+            setToken(null);
             setAuthError("Server returned an invalid session response");
             return;
           }
@@ -96,7 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem("token");
     setToken(null);
     setUser(null);
-    router.navigate("/login").catch(() => {
+    router.navigate("/login").catch((err) => {
+      console.warn("Router navigation failed, falling back to hard redirect:", err);
       window.location.href = "/login";
     });
   };

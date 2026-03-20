@@ -14,6 +14,10 @@ export default function ProtectedRoute() {
       <div>
         <p>Authentication failed: {authError}</p>
         <button onClick={() => window.location.reload()}>Retry</button>
+        <button onClick={() => {
+          localStorage.removeItem("token");
+          window.location.href = "/login";
+        }}>Go to Login</button>
       </div>
     );
   }

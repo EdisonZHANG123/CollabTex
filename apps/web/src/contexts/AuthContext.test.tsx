@@ -276,6 +276,60 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
+  it("sets authError and clears token when /me returns null user", async () => {
+    localStorage.setItem("token", "valid-token");
+    mockedApi.get.mockResolvedValue({ user: null });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.authError).toBe(
+      "Server returned an invalid session response",
+    );
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+    expect(localStorage.getItem("token")).toBeNull();
+  });
+
+  it("logout() falls back to hard redirect when router.navigate rejects", async () => {
+    localStorage.setItem("token", "valid-token");
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValue({ user });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const navError = new Error("navigation failed");
+    mockNavigate.mockRejectedValue(navError);
+
+    // Track window.location.href assignment via setter spy
+    const hrefSetter = vi.fn();
+    Object.defineProperty(window, "location", {
+      value: new Proxy(window.location, {
+        set(_target, prop, value) {
+          if (prop === "href") hrefSetter(value);
+          return true;
+        },
+      }),
+      writable: true,
+      configurable: true,
+    });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user).toEqual(user));
+
+    act(() => {
+      result.current.logout();
+    });
+
+    await waitFor(() => {
+      expect(warnSpy).toHaveBeenCalledWith(
+        "Router navigation failed, falling back to hard redirect:",
+        navError,
+      );
+    });
+    expect(hrefSetter).toHaveBeenCalledWith("/login");
+    warnSpy.mockRestore();
+  });
+
   it("useAuth throws outside provider", () => {
     expect(() => {
       renderHook(() => useAuth());
