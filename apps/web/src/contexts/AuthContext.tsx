@@ -25,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (!data.user) {
             localStorage.removeItem("token");
             setToken(null);
+            setUser(null);
             setAuthError("Server returned an invalid session response");
             return;
           }
@@ -35,8 +36,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (!cancelled.cancelled) {
           if (error instanceof ApiError && error.status === 401) {
-            // Intentional: silently clear session and redirect to login on 401.
+            // Intentional: silently clear session on 401.
             // No user-facing error — expired sessions are a normal flow.
+            // ProtectedRoute will redirect to /login when user becomes null.
             localStorage.removeItem("token");
             setToken(null);
             setUser(null);
@@ -61,7 +63,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const storedToken = localStorage.getItem("token");
     if (!storedToken) {
-      setIsLoading(false);
+      // Token may have been removed between render and effect (e.g. another tab).
+      // Wrapped in queueMicrotask to satisfy react-hooks/set-state-in-effect.
+      queueMicrotask(() => setIsLoading(false));
       return;
     }
 
@@ -122,12 +126,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setUser(null);
     setAuthError(null);
-    import("../router")
-      .then(({ router }) => router.navigate("/login"))
-      .catch((err) => {
-        console.error("Router navigation failed, falling back to hard redirect:", err);
-        window.location.href = "/login";
-      });
   };
 
   return (

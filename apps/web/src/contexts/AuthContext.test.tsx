@@ -17,12 +17,6 @@ vi.mock("../lib/api", async (importOriginal) => {
   };
 });
 
-const mockNavigate = vi.fn();
-vi.mock("../router", () => ({
-  router: { navigate: (...args: unknown[]) => mockNavigate(...args) },
-  __esModule: true,
-}));
-
 const mockedApi = vi.mocked(api);
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -31,7 +25,6 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mockNavigate.mockReturnValue(Promise.resolve());
   localStorage.clear();
 });
 
@@ -222,7 +215,7 @@ describe("AuthContext", () => {
     expect(localStorage.getItem("token")).toBeNull();
   });
 
-  it("logout() clears state, localStorage, and navigates", async () => {
+  it("logout() clears state and localStorage", async () => {
     localStorage.setItem("token", "valid-token");
     const user = { id: "1", email: "a@b.com", name: "Alice" };
     mockedApi.get.mockResolvedValue({ user });
@@ -237,9 +230,6 @@ describe("AuthContext", () => {
     expect(result.current.user).toBeNull();
     expect(result.current.token).toBeNull();
     expect(localStorage.getItem("token")).toBeNull();
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/login");
-    });
   });
 
   it("logout() clears authError", async () => {
@@ -386,50 +376,28 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
-  it("logout() falls back to hard redirect when router.navigate rejects", async () => {
+  it("retryAuth() clears stale user when server returns null user", async () => {
     localStorage.setItem("token", "valid-token");
     const user = { id: "1", email: "a@b.com", name: "Alice" };
-    mockedApi.get.mockResolvedValue({ user });
-
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const navError = new Error("navigation failed");
-    mockNavigate.mockRejectedValue(navError);
-
-    const originalLocation = window.location;
-    const hrefSetter = vi.fn();
-    Object.defineProperty(window, "location", {
-      value: new Proxy(originalLocation, {
-        set(_target, prop, value) {
-          if (prop === "href") hrefSetter(value);
-          return true;
-        },
-      }),
-      writable: true,
-      configurable: true,
-    });
+    mockedApi.get.mockResolvedValueOnce({ user });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(result.current.user).toEqual(user));
 
+    // Retry returns { user: null }
+    mockedApi.get.mockResolvedValueOnce({ user: null });
+
     act(() => {
-      result.current.logout();
+      result.current.retryAuth();
     });
 
-    await waitFor(() => {
-      expect(errorSpy).toHaveBeenCalledWith(
-        "Router navigation failed, falling back to hard redirect:",
-        navError,
-      );
-    });
-    expect(hrefSetter).toHaveBeenCalledWith("/login");
-
-    // Restore original window.location
-    Object.defineProperty(window, "location", {
-      value: originalLocation,
-      writable: true,
-      configurable: true,
-    });
-    errorSpy.mockRestore();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.user).toBeNull();
+    expect(result.current.authError).toBe(
+      "Server returned an invalid session response",
+    );
+    expect(result.current.token).toBeNull();
+    expect(localStorage.getItem("token")).toBeNull();
   });
 
   it("retryAuth() cancels previous in-flight verifyAuth call", async () => {
