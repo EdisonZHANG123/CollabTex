@@ -2,16 +2,20 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { AuthProvider } from "./AuthContext";
 import { useAuth } from "./useAuth";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 
-vi.mock("../lib/api", () => ({
-  api: {
-    get: vi.fn(),
-    post: vi.fn(),
-    patch: vi.fn(),
-    delete: vi.fn(),
-  },
-}));
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return {
+    ApiError: actual.ApiError,
+    api: {
+      get: vi.fn(),
+      post: vi.fn(),
+      patch: vi.fn(),
+      delete: vi.fn(),
+    },
+  };
+});
 
 const mockedApi = vi.mocked(api);
 
@@ -50,15 +54,26 @@ describe("AuthContext", () => {
     expect(mockedApi.get).toHaveBeenCalledWith("/auth/me");
   });
 
-  it("clears token when /me fails", async () => {
+  it("clears token when /me fails with 401", async () => {
     localStorage.setItem("token", "bad-token");
-    mockedApi.get.mockRejectedValue(new Error("Unauthorized"));
+    mockedApi.get.mockRejectedValue(new ApiError(401, "Unauthorized"));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.user).toBeNull();
-    expect(localStorage.getItem("token")).toBeNull();
+    expect(result.current.token).toBeNull();
+  });
+
+  it("keeps token when /me fails with network error", async () => {
+    localStorage.setItem("token", "valid-token");
+    mockedApi.get.mockRejectedValue(new ApiError(0, "Network error"));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.user).toBeNull();
+    expect(localStorage.getItem("token")).toBe("valid-token");
   });
 
   it("login() sets token and user", async () => {
@@ -67,8 +82,6 @@ describe("AuthContext", () => {
       user: { id: "1", email: "a@b.com", name: "Alice" },
     };
     mockedApi.post.mockResolvedValue(authResponse);
-    // After login sets token, the useEffect will call /auth/me
-    mockedApi.get.mockResolvedValue({ user: authResponse.user });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
@@ -84,14 +97,38 @@ describe("AuthContext", () => {
     expect(localStorage.getItem("token")).toBe("new-token");
   });
 
+  it("login() does not trigger redundant /auth/me fetch", async () => {
+    const authResponse = {
+      token: "new-token",
+      user: { id: "1", email: "a@b.com", name: "Alice" },
+    };
+    mockedApi.post.mockResolvedValue(authResponse);
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await act(async () => {
+      await result.current.login("a@b.com", "password");
+    });
+
+    expect(mockedApi.get).not.toHaveBeenCalled();
+  });
+
+  it("login() propagates errors to caller", async () => {
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Invalid credentials"));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await expect(
+      act(() => result.current.login("a@b.com", "wrong")),
+    ).rejects.toThrow("Invalid credentials");
+  });
+
   it("register() sets token and user", async () => {
     const authResponse = {
       token: "reg-token",
       user: { id: "2", email: "b@c.com", name: "Bob" },
     };
     mockedApi.post.mockResolvedValue(authResponse);
-    // After register sets token, the useEffect will call /auth/me
-    mockedApi.get.mockResolvedValue({ user: authResponse.user });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
@@ -106,6 +143,18 @@ describe("AuthContext", () => {
     });
     expect(result.current.user).toEqual(authResponse.user);
     expect(localStorage.getItem("token")).toBe("reg-token");
+  });
+
+  it("register() propagates errors to caller", async () => {
+    mockedApi.post.mockRejectedValue(
+      new ApiError(422, "Email already taken"),
+    );
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await expect(
+      act(() => result.current.register("taken@b.com", "Bob", "password")),
+    ).rejects.toThrow("Email already taken");
   });
 
   it("logout() clears state and localStorage", async () => {

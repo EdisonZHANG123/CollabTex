@@ -8,17 +8,6 @@ vi.mock("./contexts/useAuth", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
-// Mock page components
-vi.mock("./pages/LoginPage", () => ({
-  default: () => <div>Login Page</div>,
-}));
-vi.mock("./pages/RegisterPage", () => ({
-  default: () => <div>Register Page</div>,
-}));
-vi.mock("./pages/DashboardPage", () => ({
-  default: () => <h1>Dashboard</h1>,
-}));
-
 // Use the actual ProtectedRoute component (with useAuth mocked above)
 import ProtectedRoute from "./components/ProtectedRoute";
 

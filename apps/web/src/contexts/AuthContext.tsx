@@ -5,7 +5,7 @@ import type {
   LoginRequest,
   RegisterRequest,
 } from "@collab-tex/shared";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { AuthContext } from "./AuthContextDef";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -16,7 +16,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(!!localStorage.getItem("token"));
 
   useEffect(() => {
-    if (!token) {
+    const storedToken = localStorage.getItem("token");
+    if (!storedToken) {
       return;
     }
 
@@ -27,11 +28,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((data) => {
         if (!cancelled) setUser(data.user);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!cancelled) {
-          localStorage.removeItem("token");
-          setToken(null);
-          setUser(null);
+          if (error instanceof ApiError && error.status === 401) {
+            setToken(null);
+            setUser(null);
+          }
+          // For network/server errors, keep token for retry on refresh
         }
       })
       .finally(() => {
@@ -41,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, []);
 
   const login = async (email: string, password: string) => {
     const data = await api.post<AuthResponse>("/auth/login", {

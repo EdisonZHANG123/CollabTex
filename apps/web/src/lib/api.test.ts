@@ -6,6 +6,11 @@ globalThis.fetch = mockFetch;
 beforeEach(() => {
   mockFetch.mockReset();
   localStorage.clear();
+  Object.defineProperty(window, "location", {
+    value: { href: "" },
+    writable: true,
+    configurable: true,
+  });
 });
 
 function jsonResponse(body: unknown, status = 200) {
@@ -79,17 +84,10 @@ describe("api", () => {
     mockFetch.mockResolvedValue(
       jsonResponse({ error: "Not found" }, 404),
     );
-    await expect(api.get("/missing")).rejects.toThrow(ApiError);
-    await mockFetch.mockResolvedValue(
-      jsonResponse({ error: "Not found" }, 404),
-    );
-    try {
-      await api.get("/missing");
-    } catch (e) {
-      expect(e).toBeInstanceOf(ApiError);
-      expect((e as ApiError).message).toBe("Not found");
-      expect((e as ApiError).status).toBe(404);
-    }
+    await expect(api.get("/missing")).rejects.toMatchObject({
+      status: 404,
+      message: "Not found",
+    });
   });
 
   it("throws ApiError with fields from structured error body", async () => {
@@ -104,22 +102,15 @@ describe("api", () => {
         422,
       ),
     );
-    try {
-      await api.post("/register", {});
-    } catch (e) {
-      expect(e).toBeInstanceOf(ApiError);
-      expect((e as ApiError).message).toBe("Validation failed");
-      expect((e as ApiError).fields).toEqual({ email: "Invalid email" });
-    }
+    await expect(api.post("/register", {})).rejects.toMatchObject({
+      status: 422,
+      message: "Validation failed",
+      fields: { email: "Invalid email" },
+    });
   });
 
   it("clears token and redirects on 401", async () => {
     localStorage.setItem("token", "old-token");
-    Object.defineProperty(window, "location", {
-      value: { href: "" },
-      writable: true,
-      configurable: true,
-    });
 
     mockFetch.mockResolvedValue(
       jsonResponse({ error: "Unauthorized" }, 401),
@@ -127,6 +118,7 @@ describe("api", () => {
 
     await expect(api.get("/secret")).rejects.toThrow(ApiError);
     expect(localStorage.getItem("token")).toBeNull();
+    expect(window.location.href).toBe("/login");
   });
 
   it("falls back to statusText for non-JSON error body", async () => {
@@ -136,11 +128,17 @@ describe("api", () => {
       statusText: "Internal Server Error",
       json: () => Promise.reject(new Error("not json")),
     });
-    try {
-      await api.get("/broken");
-    } catch (e) {
-      expect(e).toBeInstanceOf(ApiError);
-      expect((e as ApiError).message).toBe("Internal Server Error");
-    }
+    await expect(api.get("/broken")).rejects.toMatchObject({
+      status: 500,
+      message: "Internal Server Error",
+    });
+  });
+
+  it("throws ApiError with status 0 on network failure", async () => {
+    mockFetch.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(api.get("/offline")).rejects.toMatchObject({
+      status: 0,
+      message: "Network error",
+    });
   });
 });
