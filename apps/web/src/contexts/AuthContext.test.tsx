@@ -363,12 +363,35 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
+  it("retryAuth() clears error and skips fetch when no token in localStorage", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedApi.get.mockRejectedValue(new ApiError(401, "Unauthorized"));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    // 401 clears the token from localStorage
+    expect(localStorage.getItem("token")).toBeNull();
+
+    // retryAuth with no token should clear error and not fetch
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    expect(result.current.authError).toBeNull();
+    expect(result.current.isLoading).toBe(false);
+    // Should not have made a second API call
+    expect(mockedApi.get).toHaveBeenCalledTimes(1);
+    consoleSpy.mockRestore();
+  });
+
   it("logout() falls back to hard redirect when router.navigate rejects", async () => {
     localStorage.setItem("token", "valid-token");
     const user = { id: "1", email: "a@b.com", name: "Alice" };
     mockedApi.get.mockResolvedValue({ user });
 
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const navError = new Error("navigation failed");
     mockNavigate.mockRejectedValue(navError);
 
@@ -393,7 +416,7 @@ describe("AuthContext", () => {
     });
 
     await waitFor(() => {
-      expect(warnSpy).toHaveBeenCalledWith(
+      expect(errorSpy).toHaveBeenCalledWith(
         "Router navigation failed, falling back to hard redirect:",
         navError,
       );
@@ -406,7 +429,7 @@ describe("AuthContext", () => {
       writable: true,
       configurable: true,
     });
-    warnSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 
   it("retryAuth() cancels previous in-flight verifyAuth call", async () => {

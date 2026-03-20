@@ -35,6 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (!cancelled.cancelled) {
           if (error instanceof ApiError && error.status === 401) {
+            // Intentional: silently clear session and redirect to login on 401.
+            // No user-facing error — expired sessions are a normal flow.
             localStorage.removeItem("token");
             setToken(null);
             setUser(null);
@@ -102,6 +104,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const retryAuth = () => {
+    if (!localStorage.getItem("token")) {
+      setAuthError(null);
+      setIsLoading(false);
+      return;
+    }
     cancelledRef.current.cancelled = true;
     const cancelled = { cancelled: false };
     cancelledRef.current = cancelled;
@@ -118,7 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     import("../router")
       .then(({ router }) => router.navigate("/login"))
       .catch((err) => {
-        console.warn("Router navigation failed, falling back to hard redirect:", err);
+        console.error("Router navigation failed, falling back to hard redirect:", err);
         window.location.href = "/login";
       });
   };
