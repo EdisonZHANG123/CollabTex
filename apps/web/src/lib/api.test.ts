@@ -173,7 +173,7 @@ describe("api", () => {
       ok: false,
       status: 500,
       statusText: "Internal Server Error",
-      json: () => Promise.reject(new Error("not json")),
+      json: () => Promise.reject(new SyntaxError("Unexpected token")),
     });
     await expect(api.get("/broken")).rejects.toMatchObject({
       status: 500,
@@ -186,7 +186,7 @@ describe("api", () => {
       ok: false,
       status: 500,
       statusText: "",
-      json: () => Promise.reject(new Error("not json")),
+      json: () => Promise.reject(new SyntaxError("Unexpected token")),
     });
     await expect(api.get("/broken")).rejects.toMatchObject({
       status: 500,
@@ -214,6 +214,16 @@ describe("api", () => {
     const abortError = new DOMException("The operation was aborted", "AbortError");
     mockFetch.mockRejectedValue(abortError);
     await expect(api.get("/cancelled")).rejects.toBe(abortError);
+  });
+
+  it("rethrows non-SyntaxError from error response JSON parsing", async () => {
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      statusText: "Internal Server Error",
+      json: () => Promise.reject(new TypeError("Cannot read properties")),
+    });
+    await expect(api.get("/broken")).rejects.toBeInstanceOf(TypeError);
   });
 
   it("throws ApiError when success response has malformed JSON", async () => {

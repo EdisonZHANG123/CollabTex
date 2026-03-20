@@ -149,7 +149,7 @@ describe("ProtectedRoute", () => {
     expect(logout).toHaveBeenCalledOnce();
   });
 
-  it("shows error screen when authError and user are both truthy", () => {
+  it("renders child route when authError and user are both truthy", () => {
     const user: AuthUser = { id: "1", email: "a@b.com", name: "Alice" };
     mockUseAuth.mockReturnValue({
       user,
@@ -159,7 +159,7 @@ describe("ProtectedRoute", () => {
       logout: vi.fn(),
     });
     renderWithRouter("/");
-    expect(screen.getByText(/Authentication failed: Stale error/)).toBeInTheDocument();
+    expect(screen.getByText("Dashboard")).toBeInTheDocument();
   });
 
   it("redirect to /login carries state.from with current location", () => {

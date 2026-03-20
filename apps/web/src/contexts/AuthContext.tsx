@@ -1,4 +1,4 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import type {
   AuthUser,
   AuthResponse,
@@ -16,6 +16,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [isLoading, setIsLoading] = useState(!!localStorage.getItem("token"));
   const [authError, setAuthError] = useState<string | null>(null);
+  const cancelledRef = useRef({ current: false });
 
   const verifyAuth = (cancelled: { current: boolean }) => {
     api
@@ -46,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 : error instanceof Error
                   ? error.message
                   : "An unknown error occurred";
+            setUser(null);
             setAuthError(msg);
           }
         }
@@ -62,10 +64,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const cancelled = { current: false };
+    cancelledRef.current = cancelled;
     verifyAuth(cancelled);
 
     return () => {
-      cancelled.current = true;
+      cancelledRef.current.current = true;
     };
   }, []);
 
@@ -99,9 +102,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const retryAuth = () => {
+    cancelledRef.current.current = true;
+    const cancelled = { current: false };
+    cancelledRef.current = cancelled;
     setAuthError(null);
     setIsLoading(true);
-    verifyAuth({ current: false });
+    verifyAuth(cancelled);
   };
 
   const logout = () => {

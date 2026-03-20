@@ -9,7 +9,7 @@ export default function ProtectedRoute() {
     return <div>Loading…</div>;
   }
 
-  if (authError) {
+  if (authError && !user) {
     return (
       <div>
         <p>Authentication failed: {authError}</p>

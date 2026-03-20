@@ -57,7 +57,8 @@ async function request<T>(
           fields = data.error.fields;
         }
       }
-    } catch {
+    } catch (e) {
+      if (!(e instanceof SyntaxError)) throw e;
       // body wasn't JSON, use statusText
     }
 

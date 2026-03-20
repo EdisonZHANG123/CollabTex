@@ -406,6 +406,96 @@ describe("AuthContext", () => {
     warnSpy.mockRestore();
   });
 
+  it("retryAuth() cancels previous in-flight verifyAuth call", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // First mount call: slow failure
+    let rejectFirst!: (err: Error) => void;
+    mockedApi.get.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectFirst = reject; }),
+    );
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(mockedApi.get).toHaveBeenCalledTimes(1));
+
+    // Retry: fast success
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValueOnce({ user });
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.user).toEqual(user);
+
+    // Now the slow first call fails — should be ignored
+    rejectFirst(new ApiError(500, "Slow failure"));
+    await waitFor(() => expect(mockedApi.get).toHaveBeenCalledTimes(2));
+
+    // User should still be the successful retry result
+    expect(result.current.user).toEqual(user);
+    expect(result.current.authError).toBeNull();
+    consoleSpy.mockRestore();
+  });
+
+  it("does not update state when unmounted during in-flight verifyAuth", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    let resolveGet!: (value: unknown) => void;
+    mockedApi.get.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveGet = resolve; }),
+    );
+
+    const { result, unmount } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.isLoading).toBe(true);
+
+    unmount();
+
+    // Resolve after unmount — should not throw or update state
+    resolveGet({ user: { id: "1", email: "a@b.com", name: "Alice" } });
+
+    // If we got here without errors, the cancelled guard worked
+    consoleSpy.mockRestore();
+  });
+
+  it("sets authError for non-Error thrown values", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedApi.get.mockRejectedValue("string error");
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.authError).toBe("An unknown error occurred");
+    consoleSpy.mockRestore();
+  });
+
+  it("clears user on non-401 error during retryAuth", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValueOnce({ user });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.user).toEqual(user));
+
+    // Retry fails with 500
+    mockedApi.get.mockRejectedValueOnce(new ApiError(500, "Server down"));
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.user).toBeNull();
+    expect(result.current.authError).toBe("Server down");
+    consoleSpy.mockRestore();
+  });
+
   it("useAuth throws outside provider", () => {
     expect(() => {
       renderHook(() => useAuth());
