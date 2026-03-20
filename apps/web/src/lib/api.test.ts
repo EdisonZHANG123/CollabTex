@@ -1,7 +1,7 @@
 import { api, ApiError } from "./api";
 
 const mockFetch = vi.fn();
-global.fetch = mockFetch;
+globalThis.fetch = mockFetch;
 
 beforeEach(() => {
   mockFetch.mockReset();
@@ -115,11 +115,6 @@ describe("api", () => {
 
   it("clears token and redirects on 401", async () => {
     localStorage.setItem("token", "old-token");
-    const locationSpy = vi.spyOn(window, "location", "get").mockReturnValue({
-      ...window.location,
-      href: "",
-    });
-    const hrefSetter = vi.fn();
     Object.defineProperty(window, "location", {
       value: { href: "" },
       writable: true,
@@ -132,8 +127,6 @@ describe("api", () => {
 
     await expect(api.get("/secret")).rejects.toThrow(ApiError);
     expect(localStorage.getItem("token")).toBeNull();
-
-    locationSpy.mockRestore();
   });
 
   it("falls back to statusText for non-JSON error body", async () => {

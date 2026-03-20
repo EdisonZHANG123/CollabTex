@@ -2,9 +2,9 @@ import { render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import type { AuthUser } from "@collab-tex/shared";
 
-// Mock the auth context
+// Mock the auth hook
 const mockUseAuth = vi.fn();
-vi.mock("./contexts/AuthContext", () => ({
+vi.mock("./contexts/useAuth", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
@@ -19,31 +19,8 @@ vi.mock("./pages/DashboardPage", () => ({
   default: () => <h1>Dashboard</h1>,
 }));
 
-// Import router after mocks are set up
-// We need to re-import to get the mocked version
-async function getRouter() {
-  // Dynamic import so mocks are applied first
-  const mod = await import("./router");
-  return mod.router;
-}
-
-// Instead, since createBrowserRouter won't work in tests,
-// we recreate the route config with createMemoryRouter
-import { Navigate, Outlet } from "react-router-dom";
-
-function ProtectedRoute() {
-  const { user, isLoading } = mockUseAuth();
-
-  if (isLoading) {
-    return <div>Loading…</div>;
-  }
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return <Outlet />;
-}
+// Use the actual ProtectedRoute component (with useAuth mocked above)
+import ProtectedRoute from "./components/ProtectedRoute";
 
 function renderWithRouter(initialEntry: string) {
   const router = createMemoryRouter(

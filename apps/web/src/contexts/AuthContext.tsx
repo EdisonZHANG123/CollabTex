@@ -1,10 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  type ReactNode,
-} from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import type {
   AuthUser,
   AuthResponse,
@@ -12,17 +6,7 @@ import type {
   RegisterRequest,
 } from "@collab-tex/shared";
 import { api } from "../lib/api";
-
-interface AuthContextValue {
-  user: AuthUser | null;
-  token: string | null;
-  login: (email: string, password: string) => Promise<void>;
-  register: (email: string, name: string, password: string) => Promise<void>;
-  logout: () => void;
-  isLoading: boolean;
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null);
+import { AuthContext } from "./AuthContextDef";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -33,20 +17,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!token) {
-      setIsLoading(false);
       return;
     }
 
+    let cancelled = false;
+
     api
       .get<{ user: AuthUser }>("/auth/me")
-      .then((data) => setUser(data.user))
-      .catch(() => {
-        localStorage.removeItem("token");
-        setToken(null);
-        setUser(null);
+      .then((data) => {
+        if (!cancelled) setUser(data.user);
       })
-      .finally(() => setIsLoading(false));
-  }, []);
+      .catch(() => {
+        if (!cancelled) {
+          localStorage.removeItem("token");
+          setToken(null);
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   const login = async (email: string, password: string) => {
     const data = await api.post<AuthResponse>("/auth/login", {
@@ -81,12 +76,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext>
   );
-}
-
-export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error("useAuth must be used within AuthProvider");
-  }
-  return ctx;
 }

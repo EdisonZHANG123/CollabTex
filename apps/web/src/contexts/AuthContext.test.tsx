@@ -1,6 +1,7 @@
 import { renderHook, act, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { AuthProvider, useAuth } from "./AuthContext";
+import { AuthProvider } from "./AuthContext";
+import { useAuth } from "./useAuth";
 import { api } from "../lib/api";
 
 vi.mock("../lib/api", () => ({
@@ -66,6 +67,8 @@ describe("AuthContext", () => {
       user: { id: "1", email: "a@b.com", name: "Alice" },
     };
     mockedApi.post.mockResolvedValue(authResponse);
+    // After login sets token, the useEffect will call /auth/me
+    mockedApi.get.mockResolvedValue({ user: authResponse.user });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
@@ -87,6 +90,8 @@ describe("AuthContext", () => {
       user: { id: "2", email: "b@c.com", name: "Bob" },
     };
     mockedApi.post.mockResolvedValue(authResponse);
+    // After register sets token, the useEffect will call /auth/me
+    mockedApi.get.mockResolvedValue({ user: authResponse.user });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 

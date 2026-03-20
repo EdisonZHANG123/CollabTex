@@ -1,22 +1,8 @@
-import { createBrowserRouter, Navigate, Outlet } from "react-router-dom";
-import { useAuth } from "./contexts/AuthContext";
+import { createBrowserRouter } from "react-router-dom";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
-
-function ProtectedRoute() {
-  const { user, isLoading } = useAuth();
-
-  if (isLoading) {
-    return <div>Loading…</div>;
-  }
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return <Outlet />;
-}
+import ProtectedRoute from "./components/ProtectedRoute";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
