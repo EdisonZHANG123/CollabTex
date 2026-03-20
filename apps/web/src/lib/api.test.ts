@@ -6,11 +6,6 @@ globalThis.fetch = mockFetch;
 beforeEach(() => {
   mockFetch.mockReset();
   localStorage.clear();
-  Object.defineProperty(window, "location", {
-    value: { href: "" },
-    writable: true,
-    configurable: true,
-  });
 });
 
 function jsonResponse(body: unknown, status = 200) {
@@ -64,6 +59,17 @@ describe("api", () => {
     });
   });
 
+  it("sends PATCH with JSON body", async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ id: 1, name: "updated" }));
+    const result = await api.patch("/items/1", { name: "updated" });
+    expect(mockFetch).toHaveBeenCalledWith("/api/items/1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "updated" }),
+    });
+    expect(result).toEqual({ id: 1, name: "updated" });
+  });
+
   it("parses and returns JSON response", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ id: 1, name: "test" }));
     const result = await api.get("/items/1");
@@ -109,16 +115,19 @@ describe("api", () => {
     });
   });
 
-  it("clears token and redirects on 401", async () => {
+  it("throws ApiError with server message on 401 without side effects", async () => {
     localStorage.setItem("token", "old-token");
 
     mockFetch.mockResolvedValue(
-      jsonResponse({ error: "Unauthorized" }, 401),
+      jsonResponse({ error: "Token expired" }, 401),
     );
 
-    await expect(api.get("/secret")).rejects.toThrow(ApiError);
-    expect(localStorage.getItem("token")).toBeNull();
-    expect(window.location.href).toBe("/login");
+    await expect(api.get("/secret")).rejects.toMatchObject({
+      status: 401,
+      message: "Token expired",
+    });
+    // api.ts should NOT clear localStorage or redirect — that's AuthContext's job
+    expect(localStorage.getItem("token")).toBe("old-token");
   });
 
   it("falls back to statusText for non-JSON error body", async () => {
@@ -134,11 +143,25 @@ describe("api", () => {
     });
   });
 
-  it("throws ApiError with status 0 on network failure", async () => {
+  it("throws ApiError with original error message on network failure", async () => {
     mockFetch.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(api.get("/offline")).rejects.toMatchObject({
       status: 0,
-      message: "Network error",
+      message: "Failed to fetch",
+    });
+  });
+
+  it("throws ApiError when success response has malformed JSON", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new SyntaxError("Unexpected token")),
+    });
+    const error = await api.get("/bad-json").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      status: 200,
+      message: "Invalid response format",
     });
   });
 });

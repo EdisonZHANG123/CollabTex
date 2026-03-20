@@ -34,17 +34,11 @@ async function request<T>(
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-  } catch {
-    throw new ApiError(0, "Network error");
+  } catch (err) {
+    throw new ApiError(0, err instanceof Error ? err.message : "Network error");
   }
 
   if (!res.ok) {
-    if (res.status === 401) {
-      localStorage.removeItem("token");
-      window.location.href = "/login";
-      throw new ApiError(401, "Unauthorized");
-    }
-
     let message = res.statusText;
     let fields: Record<string, string> | undefined;
 
@@ -69,7 +63,11 @@ async function request<T>(
     return undefined as T;
   }
 
-  return res.json() as Promise<T>;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiError(res.status, "Invalid response format");
+  }
 }
 
 export const api = {

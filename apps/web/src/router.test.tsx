@@ -65,4 +65,17 @@ describe("ProtectedRoute", () => {
     renderWithRouter("/register");
     expect(screen.getByText("Register Page")).toBeInTheDocument();
   });
+
+  it("renders nested /projects/:projectId when authenticated", () => {
+    const user: AuthUser = { id: "1", email: "a@b.com", name: "Alice" };
+    mockUseAuth.mockReturnValue({ user, isLoading: false });
+    renderWithRouter("/projects/abc");
+    expect(screen.getByText("Project")).toBeInTheDocument();
+  });
+
+  it("redirects /projects/:projectId to login when unauthenticated", () => {
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false });
+    renderWithRouter("/projects/abc");
+    expect(screen.getByText("Login Page")).toBeInTheDocument();
+  });
 });

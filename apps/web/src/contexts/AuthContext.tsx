@@ -31,10 +31,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (!cancelled) {
           if (error instanceof ApiError && error.status === 401) {
+            localStorage.removeItem("token");
             setToken(null);
             setUser(null);
+          } else {
+            console.error("Failed to verify authentication:", error);
           }
-          // For network/server errors, keep token for retry on refresh
         }
       })
       .finally(() => {
