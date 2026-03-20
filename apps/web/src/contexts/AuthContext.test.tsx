@@ -239,6 +239,24 @@ describe("AuthContext", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/login");
   });
 
+  it("logout() clears authError", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedApi.get.mockRejectedValue(new ApiError(500, "Server down"));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.authError).toBe("Server down");
+
+    act(() => {
+      result.current.logout();
+    });
+
+    expect(result.current.authError).toBeNull();
+    consoleSpy.mockRestore();
+  });
+
   it("clears authError after successful login", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -291,6 +309,57 @@ describe("AuthContext", () => {
     expect(localStorage.getItem("token")).toBeNull();
   });
 
+  it("retryAuth() clears error, sets loading, re-fetches /auth/me", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedApi.get.mockRejectedValue(new ApiError(500, "Server down"));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.authError).toBe("Server down");
+    expect(mockedApi.get).toHaveBeenCalledTimes(1);
+
+    // Setup success for retry
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValue({ user });
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    expect(result.current.authError).toBeNull();
+    expect(result.current.isLoading).toBe(true);
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.user).toEqual(user);
+    expect(mockedApi.get).toHaveBeenCalledTimes(2);
+    consoleSpy.mockRestore();
+  });
+
+  it("retryAuth() handles repeated failure", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedApi.get.mockRejectedValue(new ApiError(500, "Server down"));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.authError).toBe("Server down");
+
+    // Retry also fails
+    mockedApi.get.mockRejectedValue(new ApiError(500, "Still down"));
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.authError).toBe("Still down");
+    expect(result.current.user).toBeNull();
+    consoleSpy.mockRestore();
+  });
+
   it("logout() falls back to hard redirect when router.navigate rejects", async () => {
     localStorage.setItem("token", "valid-token");
     const user = { id: "1", email: "a@b.com", name: "Alice" };
@@ -300,10 +369,10 @@ describe("AuthContext", () => {
     const navError = new Error("navigation failed");
     mockNavigate.mockRejectedValue(navError);
 
-    // Track window.location.href assignment via setter spy
+    const originalLocation = window.location;
     const hrefSetter = vi.fn();
     Object.defineProperty(window, "location", {
-      value: new Proxy(window.location, {
+      value: new Proxy(originalLocation, {
         set(_target, prop, value) {
           if (prop === "href") hrefSetter(value);
           return true;
@@ -327,6 +396,13 @@ describe("AuthContext", () => {
       );
     });
     expect(hrefSetter).toHaveBeenCalledWith("/login");
+
+    // Restore original window.location
+    Object.defineProperty(window, "location", {
+      value: originalLocation,
+      writable: true,
+      configurable: true,
+    });
     warnSpy.mockRestore();
   });
 

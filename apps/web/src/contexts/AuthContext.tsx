@@ -17,18 +17,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(!!localStorage.getItem("token"));
   const [authError, setAuthError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const storedToken = localStorage.getItem("token");
-    if (!storedToken) {
-      return;
-    }
-
-    let cancelled = false;
-
+  const verifyAuth = (cancelled: { current: boolean }) => {
     api
       .get<{ user: AuthUser }>("/auth/me")
       .then((data) => {
-        if (!cancelled) {
+        if (!cancelled.current) {
           if (!data.user) {
             localStorage.removeItem("token");
             setToken(null);
@@ -36,10 +29,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return;
           }
           setUser(data.user);
+          setAuthError(null);
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
+        if (!cancelled.current) {
           if (error instanceof ApiError && error.status === 401) {
             localStorage.removeItem("token");
             setToken(null);
@@ -57,11 +51,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       })
       .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled.current) setIsLoading(false);
       });
+  };
+
+  useEffect(() => {
+    const storedToken = localStorage.getItem("token");
+    if (!storedToken) {
+      return;
+    }
+
+    const cancelled = { current: false };
+    verifyAuth(cancelled);
 
     return () => {
-      cancelled = true;
+      cancelled.current = true;
     };
   }, []);
 
@@ -94,10 +98,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthError(null);
   };
 
+  const retryAuth = () => {
+    setAuthError(null);
+    setIsLoading(true);
+    verifyAuth({ current: false });
+  };
+
   const logout = () => {
     localStorage.removeItem("token");
     setToken(null);
     setUser(null);
+    setAuthError(null);
     router.navigate("/login").catch((err) => {
       console.warn("Router navigation failed, falling back to hard redirect:", err);
       window.location.href = "/login";
@@ -106,7 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext
-      value={{ user, token, login, register, logout, isLoading, authError }}
+      value={{ user, token, login, register, logout, retryAuth, isLoading, authError }}
     >
       {children}
     </AuthContext>

@@ -14,4 +14,5 @@ export const router = createBrowserRouter([
       { path: "/projects/:projectId", element: <div>Project</div> },
     ],
   },
+  { path: "*", element: <div>Page not found</div> },
 ]);

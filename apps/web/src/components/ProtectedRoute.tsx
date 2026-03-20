@@ -2,7 +2,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/useAuth";
 
 export default function ProtectedRoute() {
-  const { user, isLoading, authError } = useAuth();
+  const { user, isLoading, authError, retryAuth, logout } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -13,11 +13,8 @@ export default function ProtectedRoute() {
     return (
       <div>
         <p>Authentication failed: {authError}</p>
-        <button onClick={() => window.location.reload()}>Retry</button>
-        <button onClick={() => {
-          localStorage.removeItem("token");
-          window.location.href = "/login";
-        }}>Go to Login</button>
+        <button onClick={() => retryAuth()}>Retry</button>
+        <button onClick={() => logout()}>Go to Login</button>
       </div>
     );
   }

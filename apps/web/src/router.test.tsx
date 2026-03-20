@@ -30,6 +30,7 @@ function renderWithRouter(initialEntry: string) {
           { path: "/projects/:projectId", element: <div>Project</div> },
         ],
       },
+      { path: "*", element: <div>Page not found</div> },
     ],
     { initialEntries: [initialEntry] },
   );
@@ -111,50 +112,54 @@ describe("ProtectedRoute", () => {
       user: null,
       isLoading: false,
       authError: "Network error",
+      retryAuth: vi.fn(),
+      logout: vi.fn(),
     });
     renderWithRouter("/");
     expect(screen.getByText(/Authentication failed: Network error/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Go to Login" })).toBeInTheDocument();
   });
 
-  it("retry button calls window.location.reload", () => {
+  it("retry button calls retryAuth", () => {
+    const retryAuth = vi.fn();
     mockUseAuth.mockReturnValue({
       user: null,
       isLoading: false,
       authError: "Network error",
-    });
-    const reloadMock = vi.fn();
-    Object.defineProperty(window, "location", {
-      value: { ...window.location, reload: reloadMock },
-      writable: true,
+      retryAuth,
+      logout: vi.fn(),
     });
     renderWithRouter("/");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(reloadMock).toHaveBeenCalled();
+    expect(retryAuth).toHaveBeenCalledOnce();
   });
 
-  it("go to login button clears token and redirects", () => {
+  it("go to login button calls logout", () => {
+    const logout = vi.fn();
     mockUseAuth.mockReturnValue({
       user: null,
       isLoading: false,
       authError: "Network error",
-    });
-    localStorage.setItem("token", "stale-token");
-    const hrefSetter = vi.fn();
-    Object.defineProperty(window, "location", {
-      value: new Proxy(window.location, {
-        set(_target, prop, value) {
-          if (prop === "href") hrefSetter(value);
-          return true;
-        },
-      }),
-      writable: true,
-      configurable: true,
+      retryAuth: vi.fn(),
+      logout,
     });
     renderWithRouter("/");
     fireEvent.click(screen.getByRole("button", { name: "Go to Login" }));
-    expect(localStorage.getItem("token")).toBeNull();
-    expect(hrefSetter).toHaveBeenCalledWith("/login");
+    expect(logout).toHaveBeenCalledOnce();
+  });
+
+  it("shows error screen when authError and user are both truthy", () => {
+    const user: AuthUser = { id: "1", email: "a@b.com", name: "Alice" };
+    mockUseAuth.mockReturnValue({
+      user,
+      isLoading: false,
+      authError: "Stale error",
+      retryAuth: vi.fn(),
+      logout: vi.fn(),
+    });
+    renderWithRouter("/");
+    expect(screen.getByText(/Authentication failed: Stale error/)).toBeInTheDocument();
   });
 
   it("redirect to /login carries state.from with current location", () => {
@@ -186,5 +191,15 @@ describe("ProtectedRoute", () => {
     expect(screen.getByTestId("from-pathname").textContent).toBe(
       "/projects/abc",
     );
+  });
+
+  it("renders 'Page not found' for unknown routes", () => {
+    mockUseAuth.mockReturnValue({
+      user: null,
+      isLoading: false,
+      authError: null,
+    });
+    renderWithRouter("/nonexistent-page");
+    expect(screen.getByText("Page not found")).toBeInTheDocument();
   });
 });
