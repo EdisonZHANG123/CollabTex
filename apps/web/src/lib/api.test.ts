@@ -226,6 +226,15 @@ describe("api", () => {
     await expect(api.get("/broken")).rejects.toBeInstanceOf(TypeError);
   });
 
+  it("rethrows non-SyntaxError from success response JSON parsing", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new TypeError("Cannot read properties")),
+    });
+    await expect(api.get("/broken")).rejects.toBeInstanceOf(TypeError);
+  });
+
   it("throws ApiError when success response has malformed JSON", async () => {
     mockFetch.mockResolvedValue({
       ok: true,

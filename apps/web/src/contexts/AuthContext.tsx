@@ -7,7 +7,6 @@ import type {
 } from "@collab-tex/shared";
 import { api, ApiError } from "../lib/api";
 import { AuthContext } from "./AuthContextDef";
-import { router } from "../router";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -16,13 +15,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [isLoading, setIsLoading] = useState(!!localStorage.getItem("token"));
   const [authError, setAuthError] = useState<string | null>(null);
-  const cancelledRef = useRef({ current: false });
+  const cancelledRef = useRef({ cancelled: false });
 
-  const verifyAuth = (cancelled: { current: boolean }) => {
+  const verifyAuth = (cancelled: { cancelled: boolean }) => {
     api
       .get<{ user: AuthUser }>("/auth/me")
       .then((data) => {
-        if (!cancelled.current) {
+        if (!cancelled.cancelled) {
           if (!data.user) {
             localStorage.removeItem("token");
             setToken(null);
@@ -34,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled.current) {
+        if (!cancelled.cancelled) {
           if (error instanceof ApiError && error.status === 401) {
             localStorage.removeItem("token");
             setToken(null);
@@ -53,22 +52,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       })
       .finally(() => {
-        if (!cancelled.current) setIsLoading(false);
+        if (!cancelled.cancelled) setIsLoading(false);
       });
   };
 
   useEffect(() => {
     const storedToken = localStorage.getItem("token");
     if (!storedToken) {
+      setIsLoading(false);
       return;
     }
 
-    const cancelled = { current: false };
+    const cancelled = { cancelled: false };
     cancelledRef.current = cancelled;
     verifyAuth(cancelled);
 
     return () => {
-      cancelledRef.current.current = true;
+      cancelledRef.current.cancelled = true;
     };
   }, []);
 
@@ -102,8 +102,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const retryAuth = () => {
-    cancelledRef.current.current = true;
-    const cancelled = { current: false };
+    cancelledRef.current.cancelled = true;
+    const cancelled = { cancelled: false };
     cancelledRef.current = cancelled;
     setAuthError(null);
     setIsLoading(true);
@@ -115,10 +115,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setUser(null);
     setAuthError(null);
-    router.navigate("/login").catch((err) => {
-      console.warn("Router navigation failed, falling back to hard redirect:", err);
-      window.location.href = "/login";
-    });
+    import("../router")
+      .then(({ router }) => router.navigate("/login"))
+      .catch((err) => {
+        console.warn("Router navigation failed, falling back to hard redirect:", err);
+        window.location.href = "/login";
+      });
   };
 
   return (

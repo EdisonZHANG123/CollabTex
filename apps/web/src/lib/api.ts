@@ -71,8 +71,11 @@ async function request<T>(
 
   try {
     return (await res.json()) as T;
-  } catch {
-    throw new ApiError(res.status, "Invalid response format");
+  } catch (e) {
+    if (e instanceof SyntaxError) {
+      throw new ApiError(res.status, "Invalid response format");
+    }
+    throw e;
   }
 }
 
@@ -80,5 +83,5 @@ export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
-  delete: (path: string) => request<void>("DELETE", path),
+  delete: <T = void>(path: string) => request<T>("DELETE", path),
 };

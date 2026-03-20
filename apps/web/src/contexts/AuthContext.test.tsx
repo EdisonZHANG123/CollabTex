@@ -20,6 +20,7 @@ vi.mock("../lib/api", async (importOriginal) => {
 const mockNavigate = vi.fn();
 vi.mock("../router", () => ({
   router: { navigate: (...args: unknown[]) => mockNavigate(...args) },
+  __esModule: true,
 }));
 
 const mockedApi = vi.mocked(api);
@@ -236,7 +237,9 @@ describe("AuthContext", () => {
     expect(result.current.user).toBeNull();
     expect(result.current.token).toBeNull();
     expect(localStorage.getItem("token")).toBeNull();
-    expect(mockNavigate).toHaveBeenCalledWith("/login");
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/login");
+    });
   });
 
   it("logout() clears authError", async () => {
@@ -494,6 +497,30 @@ describe("AuthContext", () => {
     expect(result.current.user).toBeNull();
     expect(result.current.authError).toBe("Server down");
     consoleSpy.mockRestore();
+  });
+
+  it("sets isLoading to false when localStorage cleared before effect runs", async () => {
+    // Simulate: isLoading initialized to true because token existed at useState time
+    localStorage.setItem("token", "valid-token");
+
+    // But clear it before React runs the effect (simulating another tab logging out)
+    const originalGetItem = Storage.prototype.getItem;
+    let callCount = 0;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key: string) {
+      callCount++;
+      // First call is from useState initializer (returns token),
+      // second call is from useEffect (returns null — token was cleared)
+      if (key === "token" && callCount > 1) return null;
+      return originalGetItem.call(this, key);
+    });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.user).toBeNull();
+    expect(mockedApi.get).not.toHaveBeenCalled();
+
+    vi.restoreAllMocks();
   });
 
   it("useAuth throws outside provider", () => {
