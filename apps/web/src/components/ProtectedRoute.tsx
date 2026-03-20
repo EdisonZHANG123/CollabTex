@@ -12,7 +12,7 @@ export default function ProtectedRoute() {
   if (authError) {
     return (
       <div>
-        Something went wrong.{" "}
+        <p>Authentication failed: {authError}</p>
         <button onClick={() => window.location.reload()}>Retry</button>
       </div>
     );

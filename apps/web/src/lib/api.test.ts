@@ -59,6 +59,16 @@ describe("api", () => {
     });
   });
 
+  it("sends POST without body and omits Content-Type", async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
+    await api.post("/endpoint");
+    expect(mockFetch).toHaveBeenCalledWith("/api/endpoint", {
+      method: "POST",
+      headers: {},
+      body: undefined,
+    });
+  });
+
   it("sends PATCH with JSON body", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ id: 1, name: "updated" }));
     const result = await api.patch("/items/1", { name: "updated" });

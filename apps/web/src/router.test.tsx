@@ -106,7 +106,7 @@ describe("ProtectedRoute", () => {
       authError: "Network error",
     });
     renderWithRouter("/");
-    expect(screen.getByText(/Something went wrong/)).toBeInTheDocument();
+    expect(screen.getByText(/Authentication failed: Network error/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });

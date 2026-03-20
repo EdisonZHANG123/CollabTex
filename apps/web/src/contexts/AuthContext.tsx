@@ -28,7 +28,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api
       .get<{ user: AuthUser }>("/auth/me")
       .then((data) => {
-        if (!cancelled) setUser(data.user);
+        if (!cancelled) {
+          if (!data.user) {
+            setAuthError("Server returned an invalid session response");
+            return;
+          }
+          setUser(data.user);
+        }
       })
       .catch((error: unknown) => {
         if (!cancelled) {
@@ -38,9 +44,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(null);
           } else {
             console.error("Failed to verify authentication:", error);
-            setAuthError(
-              error instanceof ApiError ? error.message : "Network error",
-            );
+            const msg =
+              error instanceof ApiError
+                ? error.message
+                : error instanceof Error
+                  ? error.message
+                  : "An unknown error occurred";
+            setAuthError(msg);
           }
         }
       })
@@ -64,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("token", data.token);
     setToken(data.token);
     setUser(data.user);
+    setAuthError(null);
   };
 
   const register = async (email: string, name: string, password: string) => {
@@ -78,13 +89,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("token", data.token);
     setToken(data.token);
     setUser(data.user);
+    setAuthError(null);
   };
 
   const logout = () => {
     localStorage.removeItem("token");
     setToken(null);
     setUser(null);
-    router.navigate("/login");
+    router.navigate("/login").catch(() => {
+      window.location.href = "/login";
+    });
   };
 
   return (

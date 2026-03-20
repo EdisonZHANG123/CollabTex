@@ -30,6 +30,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mockNavigate.mockReturnValue(Promise.resolve());
   localStorage.clear();
 });
 
@@ -236,6 +237,43 @@ describe("AuthContext", () => {
     expect(result.current.token).toBeNull();
     expect(localStorage.getItem("token")).toBeNull();
     expect(mockNavigate).toHaveBeenCalledWith("/login");
+  });
+
+  it("clears authError after successful login", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedApi.get.mockRejectedValue(new ApiError(500, "Server down"));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.authError).toBe("Server down");
+
+    const authResponse = {
+      token: "new-token",
+      user: { id: "1", email: "a@b.com", name: "Alice" },
+    };
+    mockedApi.post.mockResolvedValue(authResponse);
+
+    await act(async () => {
+      await result.current.login("a@b.com", "password");
+    });
+
+    expect(result.current.authError).toBeNull();
+    expect(result.current.user).toEqual(authResponse.user);
+    consoleSpy.mockRestore();
+  });
+
+  it("sets authError with message when /me fails with non-ApiError", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedApi.get.mockRejectedValue(new Error("something broke"));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.authError).toBe("something broke");
+    consoleSpy.mockRestore();
   });
 
   it("useAuth throws outside provider", () => {
