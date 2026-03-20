@@ -5,6 +5,9 @@ export default function ProtectedRoute() {
   const { user, isLoading, authError, retryAuth, logout } = useAuth();
   const location = useLocation();
 
+  // Guard order is intentional: loading → error → unauth → render.
+  // `authError && !user` (not just `authError`) ensures an authenticated user
+  // isn't blocked by a transient background verification error.
   if (isLoading) {
     return <div>Loading…</div>;
   }

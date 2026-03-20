@@ -624,6 +624,77 @@ describe("AuthContext", () => {
     expect(result.current.user).toEqual(loginUser);
   });
 
+  it("login() resets isLoading when api call fails during initial loading", async () => {
+    localStorage.setItem("token", "old-token");
+
+    // verifyAuth hangs forever
+    mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.isLoading).toBe(true);
+
+    // login fails (e.g. wrong password)
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Invalid credentials"));
+
+    await act(async () => {
+      await result.current.login("a@b.com", "wrong").catch(() => {});
+    });
+
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.user).toBeNull();
+  });
+
+  it("register() resets isLoading when api call fails during initial loading", async () => {
+    localStorage.setItem("token", "old-token");
+
+    // verifyAuth hangs forever
+    mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.isLoading).toBe(true);
+
+    // register fails
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Email already taken"));
+
+    await act(async () => {
+      await result.current.register("taken@b.com", "Bob", "password").catch(() => {});
+    });
+
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.user).toBeNull();
+  });
+
+  it("register() cancels in-flight verifyAuth — verifyAuth response is ignored", async () => {
+    localStorage.setItem("token", "old-token");
+
+    let resolveVerify!: (value: unknown) => void;
+    mockedApi.get.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveVerify = resolve; }),
+    );
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.isLoading).toBe(true);
+
+    const registerUser = { id: "2", email: "bob@b.com", name: "Bob" };
+    mockedApi.post.mockResolvedValue({ token: "bob-token", user: registerUser });
+
+    await act(async () => {
+      await result.current.register("bob@b.com", "Bob", "password");
+    });
+
+    expect(result.current.user).toEqual(registerUser);
+    expect(result.current.token).toBe("bob-token");
+
+    // verifyAuth resolves with old user — should be ignored
+    await act(async () => {
+      resolveVerify({ user: { id: "1", email: "alice@a.com", name: "Alice" } });
+    });
+
+    expect(result.current.user).toEqual(registerUser);
+    expect(result.current.token).toBe("bob-token");
+    expect(localStorage.getItem("token")).toBe("bob-token");
+  });
+
   it("useAuth throws outside provider", () => {
     expect(() => {
       renderHook(() => useAuth());

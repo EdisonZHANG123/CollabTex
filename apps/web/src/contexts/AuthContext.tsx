@@ -15,6 +15,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [isLoading, setIsLoading] = useState(!!localStorage.getItem("token"));
   const [authError, setAuthError] = useState<string | null>(null);
+  // Cancellation sentinel for verifyAuth race conditions.
+  // verifyAuth is fire-and-forget (not awaited), so login/register/logout/retryAuth
+  // must cancel any in-flight verification before proceeding — otherwise a stale
+  // verifyAuth response could overwrite state set by the newer operation.
   const cancelledRef = useRef({ cancelled: false });
 
   const verifyAuth = (cancelled: { cancelled: boolean }) => {
@@ -82,38 +86,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (email: string, password: string) => {
     cancelledRef.current.cancelled = true;
-    const data = await api.post<AuthResponse>("/auth/login", {
-      email,
-      password,
-    } satisfies LoginRequest);
-    if (!data.token || !data.user) {
-      throw new ApiError(0, "Invalid server response");
+    try {
+      const data = await api.post<AuthResponse>("/auth/login", {
+        email,
+        password,
+      } satisfies LoginRequest);
+      if (!data.token || !data.user) {
+        throw new ApiError(0, "Invalid server response");
+      }
+      localStorage.setItem("token", data.token);
+      setToken(data.token);
+      setUser(data.user);
+      setAuthError(null);
+    } finally {
+      // Covers the race where cancelled verifyAuth never reset isLoading
+      setIsLoading(false);
     }
-    localStorage.setItem("token", data.token);
-    setToken(data.token);
-    setUser(data.user);
-    setAuthError(null);
-    setIsLoading(false);
   };
 
   const register = async (email: string, name: string, password: string) => {
     cancelledRef.current.cancelled = true;
-    const data = await api.post<AuthResponse>("/auth/register", {
-      email,
-      name,
-      password,
-    } satisfies RegisterRequest);
-    if (!data.token || !data.user) {
-      throw new ApiError(0, "Invalid server response");
+    try {
+      const data = await api.post<AuthResponse>("/auth/register", {
+        email,
+        name,
+        password,
+      } satisfies RegisterRequest);
+      if (!data.token || !data.user) {
+        throw new ApiError(0, "Invalid server response");
+      }
+      localStorage.setItem("token", data.token);
+      setToken(data.token);
+      setUser(data.user);
+      setAuthError(null);
+    } finally {
+      // Covers the race where cancelled verifyAuth never reset isLoading
+      setIsLoading(false);
     }
-    localStorage.setItem("token", data.token);
-    setToken(data.token);
-    setUser(data.user);
-    setAuthError(null);
-    setIsLoading(false);
   };
 
   const retryAuth = () => {
+    // Nothing to retry without a stored token
     if (!localStorage.getItem("token")) {
       setAuthError(null);
       setIsLoading(false);
