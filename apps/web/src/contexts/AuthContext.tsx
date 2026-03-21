@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled.cancelled) return;
         if (!data.user) {
           localStorage.removeItem("token");
-          setState({ status: "error", error: "Server returned an invalid session response" });
+          setState({ status: "unauthenticated" });
           return;
         }
         setState({ status: "authenticated", user: data.user });

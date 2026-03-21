@@ -293,17 +293,14 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
-  it("sets error and clears token when /me returns null user", async () => {
+  it("sets unauthenticated and clears token when /me returns null user", async () => {
     localStorage.setItem("token", "valid-token");
     mockedApi.get.mockResolvedValue({ user: null });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({
-        status: "error",
-        error: "Server returned an invalid session response",
-      }),
+      expect(result.current.state).toEqual({ status: "unauthenticated" }),
     );
     expect(localStorage.getItem("token")).toBeNull();
   });
@@ -406,10 +403,7 @@ describe("AuthContext", () => {
     expect(result.current.state).toEqual({ status: "refreshing", user });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({
-        status: "error",
-        error: "Server returned an invalid session response",
-      }),
+      expect(result.current.state).toEqual({ status: "unauthenticated" }),
     );
     expect(localStorage.getItem("token")).toBeNull();
   });
@@ -750,6 +744,58 @@ describe("AuthContext", () => {
         user,
         error: "Still down",
       }),
+    );
+    consoleSpy.mockRestore();
+  });
+
+  it("retryAuth() from refreshing state succeeds and transitions to authenticated", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValueOnce({ user });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
+
+    // First retry fails → backgroundError
+    mockedApi.get.mockRejectedValueOnce(new ApiError(500, "Server down"));
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "backgroundError",
+        user,
+        error: "Server down",
+      }),
+    );
+
+    // Second retry: mock a slow response so we can observe refreshing state
+    let resolveRetry!: (value: unknown) => void;
+    mockedApi.get.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveRetry = resolve; }),
+    );
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    // Should be in refreshing state (user preserved from backgroundError)
+    expect(result.current.state).toEqual({ status: "refreshing", user });
+
+    // Now resolve — retryAuth from refreshing → authenticated
+    const updatedUser = { id: "1", email: "a@b.com", name: "Alice Updated" };
+    await act(async () => {
+      resolveRetry({ user: updatedUser });
+    });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user: updatedUser }),
     );
     consoleSpy.mockRestore();
   });
