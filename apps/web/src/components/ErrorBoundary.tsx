@@ -15,7 +15,12 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   static getDerivedStateFromError(error: unknown): State {
-    return { error: error instanceof Error ? error.message : "An unexpected error occurred." };
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "An unexpected error occurred.",
+    };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {

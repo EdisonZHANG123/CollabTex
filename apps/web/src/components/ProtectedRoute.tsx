@@ -25,7 +25,14 @@ export default function ProtectedRoute() {
     case "backgroundError":
       return (
         <>
-          <div role="alert" style={{ padding: "8px 16px", background: "#fef3c7", color: "#92400e" }}>
+          <div
+            role="alert"
+            style={{
+              padding: "8px 16px",
+              background: "#fef3c7",
+              color: "#92400e",
+            }}
+          >
             <span>Something went wrong: {state.error}</span>{" "}
             <button onClick={() => retryAuth()}>Retry</button>
           </div>

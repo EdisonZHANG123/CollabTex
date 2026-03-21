@@ -21,11 +21,14 @@ describe("api", () => {
   it("sends GET request with correct method and path", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ data: 1 }));
     await api.get("/test");
-    expect(mockFetch).toHaveBeenCalledWith("/api/test", expect.objectContaining({
-      method: "GET",
-      headers: {},
-      body: undefined,
-    }));
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/test",
+      expect.objectContaining({
+        method: "GET",
+        headers: {},
+        body: undefined,
+      }),
+    );
   });
 
   it("attaches Bearer token from localStorage", async () => {
@@ -52,31 +55,40 @@ describe("api", () => {
   it("sends POST with JSON body and Content-Type", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
     await api.post("/items", { name: "test" });
-    expect(mockFetch).toHaveBeenCalledWith("/api/items", expect.objectContaining({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "test" }),
-    }));
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/items",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "test" }),
+      }),
+    );
   });
 
   it("sends POST without body and omits Content-Type", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
     await api.post("/endpoint");
-    expect(mockFetch).toHaveBeenCalledWith("/api/endpoint", expect.objectContaining({
-      method: "POST",
-      headers: {},
-      body: undefined,
-    }));
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/endpoint",
+      expect.objectContaining({
+        method: "POST",
+        headers: {},
+        body: undefined,
+      }),
+    );
   });
 
   it("sends PATCH with JSON body", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ id: 1, name: "updated" }));
     const result = await api.patch("/items/1", { name: "updated" });
-    expect(mockFetch).toHaveBeenCalledWith("/api/items/1", expect.objectContaining({
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "updated" }),
-    }));
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/items/1",
+      expect.objectContaining({
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "updated" }),
+      }),
+    );
     expect(result).toEqual({ id: 1, name: "updated" });
   });
 
@@ -87,11 +99,14 @@ describe("api", () => {
       json: () => Promise.reject(new Error("no body")),
     });
     await api.delete("/items/1");
-    expect(mockFetch).toHaveBeenCalledWith("/api/items/1", expect.objectContaining({
-      method: "DELETE",
-      headers: {},
-      body: undefined,
-    }));
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/items/1",
+      expect.objectContaining({
+        method: "DELETE",
+        headers: {},
+        body: undefined,
+      }),
+    );
   });
 
   it("parses and returns JSON response", async () => {
@@ -111,9 +126,7 @@ describe("api", () => {
   });
 
   it("throws ApiError with message from error string body", async () => {
-    mockFetch.mockResolvedValue(
-      jsonResponse({ error: "Not found" }, 404),
-    );
+    mockFetch.mockResolvedValue(jsonResponse({ error: "Not found" }, 404));
     await expect(api.get("/missing")).rejects.toMatchObject({
       status: 404,
       message: "Not found",
@@ -141,10 +154,7 @@ describe("api", () => {
 
   it("falls back to statusText when structured error has no message", async () => {
     mockFetch.mockResolvedValue(
-      jsonResponse(
-        { error: { fields: { email: "bad" } } },
-        422,
-      ),
+      jsonResponse({ error: { fields: { email: "bad" } } }, 422),
     );
     await expect(api.post("/register", {})).rejects.toMatchObject({
       status: 422,
@@ -156,9 +166,7 @@ describe("api", () => {
   it("throws ApiError with server message on 401 without side effects", async () => {
     localStorage.setItem("token", "old-token");
 
-    mockFetch.mockResolvedValue(
-      jsonResponse({ error: "Token expired" }, 401),
-    );
+    mockFetch.mockResolvedValue(jsonResponse({ error: "Token expired" }, 401));
 
     await expect(api.get("/secret")).rejects.toMatchObject({
       status: 401,

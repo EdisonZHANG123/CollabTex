@@ -9,7 +9,10 @@ export class ApiError extends Error {
     public readonly fields?: Readonly<Record<string, string>>,
     options?: { cause?: unknown },
   ) {
-    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
+    super(
+      message,
+      options?.cause !== undefined ? { cause: options.cause } : undefined,
+    );
     this.name = "ApiError";
   }
 }
@@ -39,7 +42,12 @@ async function request<T>(
       signal: AbortSignal.timeout(30_000),
     });
   } catch (err) {
-    throw new ApiError(NETWORK_ERROR_STATUS, err instanceof Error ? err.message : "Network error", undefined, { cause: err });
+    throw new ApiError(
+      NETWORK_ERROR_STATUS,
+      err instanceof Error ? err.message : "Network error",
+      undefined,
+      { cause: err },
+    );
   }
 
   // No special 401 interception (e.g., auto-redirect or token refresh).
@@ -65,7 +73,12 @@ async function request<T>(
       }
     } catch (e) {
       if (!(e instanceof SyntaxError))
-        throw new ApiError(res.status, res.statusText || `Request failed (${res.status})`, undefined, { cause: e });
+        throw new ApiError(
+          res.status,
+          res.statusText || `Request failed (${res.status})`,
+          undefined,
+          { cause: e },
+        );
       // body wasn't JSON, use statusText
     }
 
@@ -82,7 +95,9 @@ async function request<T>(
     return (await res.json()) as T;
   } catch (e) {
     if (e instanceof SyntaxError) {
-      throw new ApiError(res.status, "Invalid response format", undefined, { cause: e });
+      throw new ApiError(res.status, "Invalid response format", undefined, {
+        cause: e,
+      });
     }
     throw e;
   }

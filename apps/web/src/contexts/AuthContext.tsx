@@ -1,4 +1,11 @@
-import { useReducer, useEffect, useRef, useCallback, useMemo, type ReactNode } from "react";
+import {
+  useReducer,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  type ReactNode,
+} from "react";
 import type {
   AuthUser,
   AuthResponse,
@@ -28,7 +35,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((data) => {
         if (cancelled.cancelled) return;
         if (!data.user) {
-          console.warn("GET /auth/me returned 200 but no user data. Possible API contract mismatch.", data);
+          console.warn(
+            "GET /auth/me returned 200 but no user data. Possible API contract mismatch.",
+            data,
+          );
           localStorage.removeItem("token");
           dispatch({ type: "VERIFY_INVALID_RESPONSE" });
           return;
@@ -91,24 +101,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /** @throws {ApiError} Callers must catch — auth failure is re-thrown after dispatching. */
-  const register = useCallback(async (email: string, name: string, password: string) => {
-    cancelledRef.current.cancelled = true;
-    try {
-      const data = await api.post<AuthResponse>("/auth/register", {
-        email,
-        name,
-        password,
-      } satisfies RegisterRequest);
-      if (!data.token || !data.user) {
-        throw new ApiError(0, "Invalid server response: missing token or user");
+  const register = useCallback(
+    async (email: string, name: string, password: string) => {
+      cancelledRef.current.cancelled = true;
+      try {
+        const data = await api.post<AuthResponse>("/auth/register", {
+          email,
+          name,
+          password,
+        } satisfies RegisterRequest);
+        if (!data.token || !data.user) {
+          throw new ApiError(
+            0,
+            "Invalid server response: missing token or user",
+          );
+        }
+        localStorage.setItem("token", data.token);
+        dispatch({ type: "AUTH_SUCCESS", user: data.user });
+      } catch (error) {
+        dispatch({ type: "AUTH_OPERATION_FAILED" });
+        throw error;
       }
-      localStorage.setItem("token", data.token);
-      dispatch({ type: "AUTH_SUCCESS", user: data.user });
-    } catch (error) {
-      dispatch({ type: "AUTH_OPERATION_FAILED" });
-      throw error;
-    }
-  }, []);
+    },
+    [],
+  );
 
   const retryAuth = useCallback(() => {
     if (!localStorage.getItem("token")) {
@@ -133,9 +149,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [state, login, register, logout, retryAuth],
   );
 
-  return (
-    <AuthContext value={value}>
-      {children}
-    </AuthContext>
-  );
+  return <AuthContext value={value}>{children}</AuthContext>;
 }

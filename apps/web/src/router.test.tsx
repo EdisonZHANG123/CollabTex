@@ -2,7 +2,11 @@
 // ProtectedRoute is tested here (not in a co-located file) because its behavior
 // is inherently tied to route transitions, redirects, and location state.
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider, useLocation } from "react-router-dom";
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useLocation,
+} from "react-router-dom";
 import type { AuthUser } from "@collab-tex/shared";
 import { AuthProvider } from "./contexts/AuthContext";
 import { useAuth } from "./contexts/useAuth";

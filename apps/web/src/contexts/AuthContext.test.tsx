@@ -69,7 +69,10 @@ describe("AuthContext", () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "error", error: "Network error" }),
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "Network error",
+      }),
     );
     expect(localStorage.getItem("token")).toBe("valid-token");
     expect(consoleSpy).toHaveBeenCalledWith(
@@ -87,7 +90,10 @@ describe("AuthContext", () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "error", error: "Internal Server Error" }),
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "Internal Server Error",
+      }),
     );
     expect(localStorage.getItem("token")).toBe("valid-token");
     expect(consoleSpy).toHaveBeenCalledWith(
@@ -189,9 +195,7 @@ describe("AuthContext", () => {
   });
 
   it("register() propagates errors and leaves state unchanged", async () => {
-    mockedApi.post.mockRejectedValue(
-      new ApiError(422, "Email already taken"),
-    );
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Email already taken"));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
@@ -242,7 +246,10 @@ describe("AuthContext", () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "error", error: "Server down" }),
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "Server down",
+      }),
     );
 
     act(() => {
@@ -261,7 +268,10 @@ describe("AuthContext", () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "error", error: "Server down" }),
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "Server down",
+      }),
     );
 
     const authResponse = {
@@ -289,7 +299,10 @@ describe("AuthContext", () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "error", error: "something broke" }),
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "something broke",
+      }),
     );
     consoleSpy.mockRestore();
   });
@@ -314,7 +327,10 @@ describe("AuthContext", () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "error", error: "Server down" }),
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "Server down",
+      }),
     );
     expect(mockedApi.get).toHaveBeenCalledTimes(1);
 
@@ -343,7 +359,10 @@ describe("AuthContext", () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "error", error: "Server down" }),
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "Server down",
+      }),
     );
 
     // Retry also fails
@@ -354,7 +373,10 @@ describe("AuthContext", () => {
     });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "error", error: "Still down" }),
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "Still down",
+      }),
     );
     consoleSpy.mockRestore();
   });
@@ -416,7 +438,10 @@ describe("AuthContext", () => {
     // First mount call: slow failure
     let rejectFirst!: (err: Error) => void;
     mockedApi.get.mockImplementationOnce(
-      () => new Promise((_resolve, reject) => { rejectFirst = reject; }),
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectFirst = reject;
+        }),
     );
 
     const { result } = renderHook(() => useAuth(), { wrapper });
@@ -449,7 +474,10 @@ describe("AuthContext", () => {
 
     let resolveGet!: (value: unknown) => void;
     mockedApi.get.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveGet = resolve; }),
+      () =>
+        new Promise((resolve) => {
+          resolveGet = resolve;
+        }),
     );
 
     const { result, unmount } = renderHook(() => useAuth(), { wrapper });
@@ -516,7 +544,10 @@ describe("AuthContext", () => {
     // But clear it before React runs the effect (simulating another tab logging out)
     const originalGetItem = Storage.prototype.getItem;
     let callCount = 0;
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key: string) {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
       callCount++;
       // First call is from useState initializer (returns token),
       // second call is from useEffect (returns null — token was cleared)
@@ -535,42 +566,67 @@ describe("AuthContext", () => {
   });
 
   it.each([
-    { op: "login", call: (auth: ReturnType<typeof useAuth>) => auth.login("bob@b.com", "password") },
-    { op: "register", call: (auth: ReturnType<typeof useAuth>) => auth.register("bob@b.com", "Bob", "password") },
-  ])("$op() cancels in-flight verifyAuth — verifyAuth response is ignored", async ({ call }) => {
-    localStorage.setItem("token", "old-token");
+    {
+      op: "login",
+      call: (auth: ReturnType<typeof useAuth>) =>
+        auth.login("bob@b.com", "password"),
+    },
+    {
+      op: "register",
+      call: (auth: ReturnType<typeof useAuth>) =>
+        auth.register("bob@b.com", "Bob", "password"),
+    },
+  ])(
+    "$op() cancels in-flight verifyAuth — verifyAuth response is ignored",
+    async ({ call }) => {
+      localStorage.setItem("token", "old-token");
 
-    let resolveVerify!: (value: unknown) => void;
-    mockedApi.get.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveVerify = resolve; }),
-    );
+      let resolveVerify!: (value: unknown) => void;
+      mockedApi.get.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveVerify = resolve;
+          }),
+      );
 
-    const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.state).toEqual({ status: "loading" });
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      expect(result.current.state).toEqual({ status: "loading" });
 
-    const newUser = { id: "2", email: "bob@b.com", name: "Bob" };
-    mockedApi.post.mockResolvedValue({ token: "bob-token", user: newUser });
+      const newUser = { id: "2", email: "bob@b.com", name: "Bob" };
+      mockedApi.post.mockResolvedValue({ token: "bob-token", user: newUser });
 
-    await act(async () => {
-      await call(result.current);
-    });
+      await act(async () => {
+        await call(result.current);
+      });
 
-    expect(result.current.state).toEqual({ status: "authenticated", user: newUser });
+      expect(result.current.state).toEqual({
+        status: "authenticated",
+        user: newUser,
+      });
 
-    await act(async () => {
-      resolveVerify({ user: { id: "1", email: "alice@a.com", name: "Alice" } });
-    });
+      await act(async () => {
+        resolveVerify({
+          user: { id: "1", email: "alice@a.com", name: "Alice" },
+        });
+      });
 
-    expect(result.current.state).toEqual({ status: "authenticated", user: newUser });
-    expect(localStorage.getItem("token")).toBe("bob-token");
-  });
+      expect(result.current.state).toEqual({
+        status: "authenticated",
+        user: newUser,
+      });
+      expect(localStorage.getItem("token")).toBe("bob-token");
+    },
+  );
 
   it("login() cancels in-flight verifyAuth that returns 401 — new token preserved", async () => {
     localStorage.setItem("token", "expired-token");
 
     let rejectVerify!: (err: Error) => void;
     mockedApi.get.mockImplementationOnce(
-      () => new Promise((_resolve, reject) => { rejectVerify = reject; }),
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectVerify = reject;
+        }),
     );
 
     const { result } = renderHook(() => useAuth(), { wrapper });
@@ -583,7 +639,10 @@ describe("AuthContext", () => {
       await result.current.login("a@b.com", "password");
     });
 
-    expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
+    expect(result.current.state).toEqual({
+      status: "authenticated",
+      user: loginUser,
+    });
     expect(localStorage.getItem("token")).toBe("new-token");
 
     // verifyAuth 401 for OLD token arrives — must NOT clear new token
@@ -591,7 +650,10 @@ describe("AuthContext", () => {
       rejectVerify(new ApiError(401, "Unauthorized"));
     });
 
-    expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
+    expect(result.current.state).toEqual({
+      status: "authenticated",
+      user: loginUser,
+    });
     expect(localStorage.getItem("token")).toBe("new-token");
   });
 
@@ -600,7 +662,10 @@ describe("AuthContext", () => {
 
     let resolveVerify!: (value: unknown) => void;
     mockedApi.get.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveVerify = resolve; }),
+      () =>
+        new Promise((resolve) => {
+          resolveVerify = resolve;
+        }),
     );
 
     const { result } = renderHook(() => useAuth(), { wrapper });
@@ -637,28 +702,42 @@ describe("AuthContext", () => {
       await result.current.login("a@b.com", "password");
     });
 
-    expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
+    expect(result.current.state).toEqual({
+      status: "authenticated",
+      user: loginUser,
+    });
   });
 
   it.each([
-    { op: "login", call: (auth: ReturnType<typeof useAuth>) => auth.login("a@b.com", "wrong") },
-    { op: "register", call: (auth: ReturnType<typeof useAuth>) => auth.register("taken@b.com", "Bob", "password") },
-  ])("$op() resets loading when api call fails during initial loading", async ({ call }) => {
-    localStorage.setItem("token", "old-token");
+    {
+      op: "login",
+      call: (auth: ReturnType<typeof useAuth>) =>
+        auth.login("a@b.com", "wrong"),
+    },
+    {
+      op: "register",
+      call: (auth: ReturnType<typeof useAuth>) =>
+        auth.register("taken@b.com", "Bob", "password"),
+    },
+  ])(
+    "$op() resets loading when api call fails during initial loading",
+    async ({ call }) => {
+      localStorage.setItem("token", "old-token");
 
-    mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
+      mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
 
-    const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.state).toEqual({ status: "loading" });
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      expect(result.current.state).toEqual({ status: "loading" });
 
-    mockedApi.post.mockRejectedValue(new ApiError(422, "Auth failed"));
+      mockedApi.post.mockRejectedValue(new ApiError(422, "Auth failed"));
 
-    await act(async () => {
-      await call(result.current).catch(() => {});
-    });
+      await act(async () => {
+        await call(result.current).catch(() => {});
+      });
 
-    expect(result.current.state).toEqual({ status: "unauthenticated" });
-  });
+      expect(result.current.state).toEqual({ status: "unauthenticated" });
+    },
+  );
 
   it("retryAuth() from backgroundError state preserves user on repeated failure", async () => {
     localStorage.setItem("token", "valid-token");
@@ -734,7 +813,10 @@ describe("AuthContext", () => {
     // Second retry: mock a slow response so we can observe refreshing state
     let resolveRetry!: (value: unknown) => void;
     mockedApi.get.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveRetry = resolve; }),
+      () =>
+        new Promise((resolve) => {
+          resolveRetry = resolve;
+        }),
     );
 
     act(() => {
@@ -751,7 +833,10 @@ describe("AuthContext", () => {
     });
 
     await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "authenticated", user: updatedUser }),
+      expect(result.current.state).toEqual({
+        status: "authenticated",
+        user: updatedUser,
+      }),
     );
     consoleSpy.mockRestore();
   });
@@ -785,8 +870,16 @@ describe("AuthContext", () => {
   });
 
   it.each([
-    { op: "login", call: (auth: ReturnType<typeof useAuth>) => auth.login("a@b.com", "wrong") },
-    { op: "register", call: (auth: ReturnType<typeof useAuth>) => auth.register("taken@b.com", "Bob", "password") },
+    {
+      op: "login",
+      call: (auth: ReturnType<typeof useAuth>) =>
+        auth.login("a@b.com", "wrong"),
+    },
+    {
+      op: "register",
+      call: (auth: ReturnType<typeof useAuth>) =>
+        auth.register("taken@b.com", "Bob", "password"),
+    },
   ])("$op() failure preserves authenticated state", async ({ call }) => {
     localStorage.setItem("token", "valid-token");
     const user = { id: "1", email: "a@b.com", name: "Alice" };
@@ -800,7 +893,9 @@ describe("AuthContext", () => {
 
     mockedApi.post.mockRejectedValue(new ApiError(422, "Auth failed"));
 
-    await expect(act(() => call(result.current))).rejects.toThrow("Auth failed");
+    await expect(act(() => call(result.current))).rejects.toThrow(
+      "Auth failed",
+    );
     expect(result.current.state).toEqual({ status: "authenticated", user });
   });
 
@@ -834,7 +929,10 @@ describe("AuthContext", () => {
     // Second retry: slow response so we can observe refreshing state
     let rejectRetry!: (err: Error) => void;
     mockedApi.get.mockImplementationOnce(
-      () => new Promise((_resolve, reject) => { rejectRetry = reject; }),
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectRetry = reject;
+        }),
     );
 
     act(() => {
@@ -857,46 +955,62 @@ describe("AuthContext", () => {
   });
 
   it.each([
-    { op: "login", call: (auth: ReturnType<typeof useAuth>) => auth.login("a@b.com", "wrong") },
-    { op: "register", call: (auth: ReturnType<typeof useAuth>) => auth.register("taken@b.com", "Bob", "password") },
-  ])("resets refreshing state to unauthenticated when $op() fails during retry", async ({ call }) => {
-    localStorage.setItem("token", "valid-token");
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const user = { id: "1", email: "a@b.com", name: "Alice" };
-    mockedApi.get.mockResolvedValueOnce({ user });
+    {
+      op: "login",
+      call: (auth: ReturnType<typeof useAuth>) =>
+        auth.login("a@b.com", "wrong"),
+    },
+    {
+      op: "register",
+      call: (auth: ReturnType<typeof useAuth>) =>
+        auth.register("taken@b.com", "Bob", "password"),
+    },
+  ])(
+    "resets refreshing state to unauthenticated when $op() fails during retry",
+    async ({ call }) => {
+      localStorage.setItem("token", "valid-token");
+      const consoleSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      const user = { id: "1", email: "a@b.com", name: "Alice" };
+      mockedApi.get.mockResolvedValueOnce({ user });
 
-    const { result } = renderHook(() => useAuth(), { wrapper });
+      const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "authenticated", user }),
-    );
+      await waitFor(() =>
+        expect(result.current.state).toEqual({ status: "authenticated", user }),
+      );
 
-    let resolveRetry!: (value: unknown) => void;
-    mockedApi.get.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveRetry = resolve; }),
-    );
+      let resolveRetry!: (value: unknown) => void;
+      mockedApi.get.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveRetry = resolve;
+          }),
+      );
 
-    act(() => {
-      result.current.retryAuth();
-    });
+      act(() => {
+        result.current.retryAuth();
+      });
 
-    expect(result.current.state).toEqual({ status: "refreshing", user });
+      expect(result.current.state).toEqual({ status: "refreshing", user });
 
-    mockedApi.post.mockRejectedValue(new ApiError(422, "Auth failed"));
+      mockedApi.post.mockRejectedValue(new ApiError(422, "Auth failed"));
 
-    await act(async () => {
-      await call(result.current).catch(() => {});
-    });
+      await act(async () => {
+        await call(result.current).catch(() => {});
+      });
 
-    expect(result.current.state).toEqual({ status: "unauthenticated" });
+      expect(result.current.state).toEqual({ status: "unauthenticated" });
 
-    await act(async () => {
-      resolveRetry({ user });
-    });
+      await act(async () => {
+        resolveRetry({ user });
+      });
 
-    expect(result.current.state).toEqual({ status: "unauthenticated" });
-    consoleSpy.mockRestore();
-  });
+      expect(result.current.state).toEqual({ status: "unauthenticated" });
+      consoleSpy.mockRestore();
+    },
+  );
 
   it("useAuth throws outside provider", () => {
     expect(() => {
@@ -922,9 +1036,18 @@ describe("authReducer", () => {
       [{ status: "loading" } as AuthState, { status: "loading" }],
       [{ status: "unauthenticated" } as AuthState, { status: "loading" }],
       [{ status: "error", error: "fail" } as AuthState, { status: "loading" }],
-      [{ status: "authenticated", user } as AuthState, { status: "refreshing", user }],
-      [{ status: "backgroundError", user, error: "fail" } as AuthState, { status: "refreshing", user }],
-      [{ status: "refreshing", user } as AuthState, { status: "refreshing", user }],
+      [
+        { status: "authenticated", user } as AuthState,
+        { status: "refreshing", user },
+      ],
+      [
+        { status: "backgroundError", user, error: "fail" } as AuthState,
+        { status: "refreshing", user },
+      ],
+      [
+        { status: "refreshing", user } as AuthState,
+        { status: "refreshing", user },
+      ],
     ])("from %j → %j", (state, expected) => {
       expect(authReducer(state, { type: "VERIFY_START" })).toEqual(expected);
     });
@@ -934,7 +1057,9 @@ describe("authReducer", () => {
     const newUser = { id: "2", email: "b@c.com", name: "Bob" };
 
     it.each(allStates)("from %j → authenticated with new user", (state) => {
-      expect(authReducer(state, { type: "VERIFY_SUCCESS", user: newUser })).toEqual({
+      expect(
+        authReducer(state, { type: "VERIFY_SUCCESS", user: newUser }),
+      ).toEqual({
         status: "authenticated",
         user: newUser,
       });
@@ -952,13 +1077,30 @@ describe("authReducer", () => {
   describe("VERIFY_FAIL", () => {
     it.each([
       [{ status: "loading" } as AuthState, { status: "error", error: "net" }],
-      [{ status: "unauthenticated" } as AuthState, { status: "error", error: "net" }],
-      [{ status: "error", error: "old" } as AuthState, { status: "error", error: "net" }],
-      [{ status: "authenticated", user } as AuthState, { status: "backgroundError", user, error: "net" }],
-      [{ status: "backgroundError", user, error: "old" } as AuthState, { status: "backgroundError", user, error: "net" }],
-      [{ status: "refreshing", user } as AuthState, { status: "backgroundError", user, error: "net" }],
+      [
+        { status: "unauthenticated" } as AuthState,
+        { status: "error", error: "net" },
+      ],
+      [
+        { status: "error", error: "old" } as AuthState,
+        { status: "error", error: "net" },
+      ],
+      [
+        { status: "authenticated", user } as AuthState,
+        { status: "backgroundError", user, error: "net" },
+      ],
+      [
+        { status: "backgroundError", user, error: "old" } as AuthState,
+        { status: "backgroundError", user, error: "net" },
+      ],
+      [
+        { status: "refreshing", user } as AuthState,
+        { status: "backgroundError", user, error: "net" },
+      ],
     ])("from %j → %j", (state, expected) => {
-      expect(authReducer(state, { type: "VERIFY_FAIL", error: "net" })).toEqual(expected);
+      expect(authReducer(state, { type: "VERIFY_FAIL", error: "net" })).toEqual(
+        expected,
+      );
     });
   });
 
@@ -966,7 +1108,9 @@ describe("authReducer", () => {
     const newUser = { id: "2", email: "b@c.com", name: "Bob" };
 
     it.each(allStates)("from %j → authenticated with new user", (state) => {
-      expect(authReducer(state, { type: "AUTH_SUCCESS", user: newUser })).toEqual({
+      expect(
+        authReducer(state, { type: "AUTH_SUCCESS", user: newUser }),
+      ).toEqual({
         status: "authenticated",
         user: newUser,
       });
@@ -975,13 +1119,20 @@ describe("authReducer", () => {
 
   describe("AUTH_OPERATION_FAILED", () => {
     it("from loading → unauthenticated", () => {
-      expect(authReducer({ status: "loading" }, { type: "AUTH_OPERATION_FAILED" })).toEqual({
+      expect(
+        authReducer({ status: "loading" }, { type: "AUTH_OPERATION_FAILED" }),
+      ).toEqual({
         status: "unauthenticated",
       });
     });
 
     it("from refreshing → unauthenticated", () => {
-      expect(authReducer({ status: "refreshing", user }, { type: "AUTH_OPERATION_FAILED" })).toEqual({
+      expect(
+        authReducer(
+          { status: "refreshing", user },
+          { type: "AUTH_OPERATION_FAILED" },
+        ),
+      ).toEqual({
         status: "unauthenticated",
       });
     });
@@ -992,7 +1143,9 @@ describe("authReducer", () => {
       { status: "error", error: "fail" } as AuthState,
       { status: "backgroundError", user, error: "fail" } as AuthState,
     ])("from %j → preserves state", (state) => {
-      expect(authReducer(state, { type: "AUTH_OPERATION_FAILED" })).toEqual(state);
+      expect(authReducer(state, { type: "AUTH_OPERATION_FAILED" })).toEqual(
+        state,
+      );
     });
   });
 
