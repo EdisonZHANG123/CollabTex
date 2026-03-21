@@ -43,21 +43,17 @@ beforeEach(() => {
 });
 
 describe("ProtectedRoute", () => {
-  it("redirects to /login when no user and not loading", () => {
+  it("redirects to /login when unauthenticated", () => {
     mockUseAuth.mockReturnValue({
-      user: null,
-      isLoading: false,
-      authError: null,
+      state: { status: "unauthenticated" },
     });
     renderWithRouter("/");
     expect(screen.getByText("Login Page")).toBeInTheDocument();
   });
 
-  it("shows loading text when isLoading is true", () => {
+  it("shows loading text when loading", () => {
     mockUseAuth.mockReturnValue({
-      user: null,
-      isLoading: true,
-      authError: null,
+      state: { status: "loading" },
     });
     renderWithRouter("/");
     expect(screen.getByText("Loading…")).toBeInTheDocument();
@@ -65,16 +61,16 @@ describe("ProtectedRoute", () => {
 
   it("renders child route when authenticated", () => {
     const user: AuthUser = { id: "1", email: "a@b.com", name: "Alice" };
-    mockUseAuth.mockReturnValue({ user, isLoading: false, authError: null });
+    mockUseAuth.mockReturnValue({
+      state: { status: "authenticated", user },
+    });
     renderWithRouter("/");
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
   });
 
   it("renders /login without auth", () => {
     mockUseAuth.mockReturnValue({
-      user: null,
-      isLoading: false,
-      authError: null,
+      state: { status: "unauthenticated" },
     });
     renderWithRouter("/login");
     expect(screen.getByText("Login Page")).toBeInTheDocument();
@@ -82,9 +78,7 @@ describe("ProtectedRoute", () => {
 
   it("renders /register without auth", () => {
     mockUseAuth.mockReturnValue({
-      user: null,
-      isLoading: false,
-      authError: null,
+      state: { status: "unauthenticated" },
     });
     renderWithRouter("/register");
     expect(screen.getByText("Register Page")).toBeInTheDocument();
@@ -92,26 +86,24 @@ describe("ProtectedRoute", () => {
 
   it("renders nested /projects/:projectId when authenticated", () => {
     const user: AuthUser = { id: "1", email: "a@b.com", name: "Alice" };
-    mockUseAuth.mockReturnValue({ user, isLoading: false, authError: null });
+    mockUseAuth.mockReturnValue({
+      state: { status: "authenticated", user },
+    });
     renderWithRouter("/projects/abc");
     expect(screen.getByText("Project")).toBeInTheDocument();
   });
 
   it("redirects /projects/:projectId to login when unauthenticated", () => {
     mockUseAuth.mockReturnValue({
-      user: null,
-      isLoading: false,
-      authError: null,
+      state: { status: "unauthenticated" },
     });
     renderWithRouter("/projects/abc");
     expect(screen.getByText("Login Page")).toBeInTheDocument();
   });
 
-  it("shows error with retry when authError is set", () => {
+  it("shows error with retry when in error state", () => {
     mockUseAuth.mockReturnValue({
-      user: null,
-      isLoading: false,
-      authError: "Network error",
+      state: { status: "error", error: "Network error" },
       retryAuth: vi.fn(),
       logout: vi.fn(),
     });
@@ -124,9 +116,7 @@ describe("ProtectedRoute", () => {
   it("retry button calls retryAuth", () => {
     const retryAuth = vi.fn();
     mockUseAuth.mockReturnValue({
-      user: null,
-      isLoading: false,
-      authError: "Network error",
+      state: { status: "error", error: "Network error" },
       retryAuth,
       logout: vi.fn(),
     });
@@ -138,9 +128,7 @@ describe("ProtectedRoute", () => {
   it("go to login button calls logout", () => {
     const logout = vi.fn();
     mockUseAuth.mockReturnValue({
-      user: null,
-      isLoading: false,
-      authError: "Network error",
+      state: { status: "error", error: "Network error" },
       retryAuth: vi.fn(),
       logout,
     });
@@ -149,12 +137,10 @@ describe("ProtectedRoute", () => {
     expect(logout).toHaveBeenCalledOnce();
   });
 
-  it("renders child route when authError and user are both truthy", () => {
+  it("renders child route when in backgroundError state", () => {
     const user: AuthUser = { id: "1", email: "a@b.com", name: "Alice" };
     mockUseAuth.mockReturnValue({
-      user,
-      isLoading: false,
-      authError: "Stale error",
+      state: { status: "backgroundError", user, error: "Stale error" },
       retryAuth: vi.fn(),
       logout: vi.fn(),
     });
@@ -164,9 +150,7 @@ describe("ProtectedRoute", () => {
 
   it("redirect to /login carries state.from with current location", () => {
     mockUseAuth.mockReturnValue({
-      user: null,
-      isLoading: false,
-      authError: null,
+      state: { status: "unauthenticated" },
     });
     const router = createMemoryRouter(
       [
@@ -195,9 +179,7 @@ describe("ProtectedRoute", () => {
 
   it("renders 'Page not found' for unknown routes", () => {
     mockUseAuth.mockReturnValue({
-      user: null,
-      isLoading: false,
-      authError: null,
+      state: { status: "unauthenticated" },
     });
     renderWithRouter("/nonexistent-page");
     expect(screen.getByText("Page not found")).toBeInTheDocument();

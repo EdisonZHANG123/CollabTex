@@ -29,10 +29,9 @@ beforeEach(() => {
 });
 
 describe("AuthContext", () => {
-  it("starts with user=null and isLoading=false when no token", () => {
+  it("starts unauthenticated when no token", () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.user).toBeNull();
-    expect(result.current.isLoading).toBe(false);
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
   });
 
   it("fetches user on mount when token exists", async () => {
@@ -41,10 +40,11 @@ describe("AuthContext", () => {
     mockedApi.get.mockResolvedValue({ user });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.state).toEqual({ status: "loading" });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toEqual(user);
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
     expect(mockedApi.get).toHaveBeenCalledWith("/auth/me");
   });
 
@@ -54,24 +54,23 @@ describe("AuthContext", () => {
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toBeNull();
-    expect(result.current.token).toBeNull();
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "unauthenticated" }),
+    );
     expect(localStorage.getItem("token")).toBeNull();
-    expect(result.current.authError).toBeNull();
   });
 
-  it("sets authError and keeps token when /me fails with network error", async () => {
+  it("sets error state and keeps token when /me fails with network error", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedApi.get.mockRejectedValue(new ApiError(0, "Network error"));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toBeNull();
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "error", error: "Network error" }),
+    );
     expect(localStorage.getItem("token")).toBe("valid-token");
-    expect(result.current.authError).toBe("Network error");
     expect(consoleSpy).toHaveBeenCalledWith(
       "Failed to verify authentication:",
       expect.any(ApiError),
@@ -79,18 +78,17 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
-  it("sets authError when /me fails with server error", async () => {
+  it("sets error state when /me fails with server error", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedApi.get.mockRejectedValue(new ApiError(500, "Internal Server Error"));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toBeNull();
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "error", error: "Internal Server Error" }),
+    );
     expect(localStorage.getItem("token")).toBe("valid-token");
-    expect(result.current.token).toBe("valid-token");
-    expect(result.current.authError).toBe("Internal Server Error");
     expect(consoleSpy).toHaveBeenCalledWith(
       "Failed to verify authentication:",
       expect.any(ApiError),
@@ -98,7 +96,7 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
-  it("login() sets token and user", async () => {
+  it("login() sets authenticated state", async () => {
     const authResponse = {
       token: "new-token",
       user: { id: "1", email: "a@b.com", name: "Alice" },
@@ -115,8 +113,10 @@ describe("AuthContext", () => {
       email: "a@b.com",
       password: "password",
     });
-    expect(result.current.user).toEqual(authResponse.user);
-    expect(result.current.token).toBe("new-token");
+    expect(result.current.state).toEqual({
+      status: "authenticated",
+      user: authResponse.user,
+    });
     expect(localStorage.getItem("token")).toBe("new-token");
   });
 
@@ -145,8 +145,7 @@ describe("AuthContext", () => {
       act(() => result.current.login("a@b.com", "wrong")),
     ).rejects.toThrow("Invalid credentials");
 
-    expect(result.current.user).toBeNull();
-    expect(result.current.token).toBeNull();
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
     expect(localStorage.getItem("token")).toBeNull();
   });
 
@@ -159,11 +158,11 @@ describe("AuthContext", () => {
       act(() => result.current.login("a@b.com", "password")),
     ).rejects.toThrow("Invalid server response");
 
-    expect(result.current.user).toBeNull();
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
     expect(localStorage.getItem("token")).toBeNull();
   });
 
-  it("register() sets token and user", async () => {
+  it("register() sets authenticated state", async () => {
     const authResponse = {
       token: "reg-token",
       user: { id: "2", email: "b@c.com", name: "Bob" },
@@ -181,8 +180,10 @@ describe("AuthContext", () => {
       name: "Bob",
       password: "password",
     });
-    expect(result.current.user).toEqual(authResponse.user);
-    expect(result.current.token).toBe("reg-token");
+    expect(result.current.state).toEqual({
+      status: "authenticated",
+      user: authResponse.user,
+    });
     expect(localStorage.getItem("token")).toBe("reg-token");
   });
 
@@ -197,8 +198,7 @@ describe("AuthContext", () => {
       act(() => result.current.register("taken@b.com", "Bob", "password")),
     ).rejects.toThrow("Email already taken");
 
-    expect(result.current.user).toBeNull();
-    expect(result.current.token).toBeNull();
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
     expect(localStorage.getItem("token")).toBeNull();
   });
 
@@ -211,7 +211,7 @@ describe("AuthContext", () => {
       act(() => result.current.register("a@b.com", "Bob", "password")),
     ).rejects.toThrow("Invalid server response");
 
-    expect(result.current.user).toBeNull();
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
     expect(localStorage.getItem("token")).toBeNull();
   });
 
@@ -221,44 +221,47 @@ describe("AuthContext", () => {
     mockedApi.get.mockResolvedValue({ user });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
-    await waitFor(() => expect(result.current.user).toEqual(user));
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
 
     act(() => {
       result.current.logout();
     });
 
-    expect(result.current.user).toBeNull();
-    expect(result.current.token).toBeNull();
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
     expect(localStorage.getItem("token")).toBeNull();
   });
 
-  it("logout() clears authError", async () => {
+  it("logout() clears error state", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedApi.get.mockRejectedValue(new ApiError(500, "Server down"));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.authError).toBe("Server down");
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "error", error: "Server down" }),
+    );
 
     act(() => {
       result.current.logout();
     });
 
-    expect(result.current.authError).toBeNull();
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
     consoleSpy.mockRestore();
   });
 
-  it("clears authError after successful login", async () => {
+  it("clears error after successful login", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedApi.get.mockRejectedValue(new ApiError(500, "Server down"));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.authError).toBe("Server down");
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "error", error: "Server down" }),
+    );
 
     const authResponse = {
       token: "new-token",
@@ -270,47 +273,51 @@ describe("AuthContext", () => {
       await result.current.login("a@b.com", "password");
     });
 
-    expect(result.current.authError).toBeNull();
-    expect(result.current.user).toEqual(authResponse.user);
+    expect(result.current.state).toEqual({
+      status: "authenticated",
+      user: authResponse.user,
+    });
     consoleSpy.mockRestore();
   });
 
-  it("sets authError with message when /me fails with non-ApiError", async () => {
+  it("sets error with message when /me fails with non-ApiError", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedApi.get.mockRejectedValue(new Error("something broke"));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.authError).toBe("something broke");
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "error", error: "something broke" }),
+    );
     consoleSpy.mockRestore();
   });
 
-  it("sets authError and clears token when /me returns null user", async () => {
+  it("sets error and clears token when /me returns null user", async () => {
     localStorage.setItem("token", "valid-token");
     mockedApi.get.mockResolvedValue({ user: null });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.authError).toBe(
-      "Server returned an invalid session response",
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "Server returned an invalid session response",
+      }),
     );
-    expect(result.current.user).toBeNull();
-    expect(result.current.token).toBeNull();
     expect(localStorage.getItem("token")).toBeNull();
   });
 
-  it("retryAuth() clears error, sets loading, re-fetches /auth/me", async () => {
+  it("retryAuth() sets loading, re-fetches /auth/me", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedApi.get.mockRejectedValue(new ApiError(500, "Server down"));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.authError).toBe("Server down");
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "error", error: "Server down" }),
+    );
     expect(mockedApi.get).toHaveBeenCalledTimes(1);
 
     // Setup success for retry
@@ -321,11 +328,11 @@ describe("AuthContext", () => {
       result.current.retryAuth();
     });
 
-    expect(result.current.authError).toBeNull();
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.state).toEqual({ status: "loading" });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toEqual(user);
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
     expect(mockedApi.get).toHaveBeenCalledTimes(2);
     consoleSpy.mockRestore();
   });
@@ -337,8 +344,9 @@ describe("AuthContext", () => {
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.authError).toBe("Server down");
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "error", error: "Server down" }),
+    );
 
     // Retry also fails
     mockedApi.get.mockRejectedValue(new ApiError(500, "Still down"));
@@ -347,30 +355,31 @@ describe("AuthContext", () => {
       result.current.retryAuth();
     });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.authError).toBe("Still down");
-    expect(result.current.user).toBeNull();
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "error", error: "Still down" }),
+    );
     consoleSpy.mockRestore();
   });
 
-  it("retryAuth() clears error and skips fetch when no token in localStorage", async () => {
+  it("retryAuth() transitions to unauthenticated when no token in localStorage", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedApi.get.mockRejectedValue(new ApiError(401, "Unauthorized"));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "unauthenticated" }),
+    );
     // 401 clears the token from localStorage
     expect(localStorage.getItem("token")).toBeNull();
 
-    // retryAuth with no token should clear error and not fetch
+    // retryAuth with no token should transition to unauthenticated
     act(() => {
       result.current.retryAuth();
     });
 
-    expect(result.current.authError).toBeNull();
-    expect(result.current.isLoading).toBe(false);
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
     // Should not have made a second API call
     expect(mockedApi.get).toHaveBeenCalledTimes(1);
     consoleSpy.mockRestore();
@@ -382,7 +391,9 @@ describe("AuthContext", () => {
     mockedApi.get.mockResolvedValueOnce({ user });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
-    await waitFor(() => expect(result.current.user).toEqual(user));
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
 
     // Retry returns { user: null }
     mockedApi.get.mockResolvedValueOnce({ user: null });
@@ -391,12 +402,12 @@ describe("AuthContext", () => {
       result.current.retryAuth();
     });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toBeNull();
-    expect(result.current.authError).toBe(
-      "Server returned an invalid session response",
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "Server returned an invalid session response",
+      }),
     );
-    expect(result.current.token).toBeNull();
     expect(localStorage.getItem("token")).toBeNull();
   });
 
@@ -421,16 +432,16 @@ describe("AuthContext", () => {
       result.current.retryAuth();
     });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toEqual(user);
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
 
     // Now the slow first call fails — should be ignored
     rejectFirst(new ApiError(500, "Slow failure"));
     await waitFor(() => expect(mockedApi.get).toHaveBeenCalledTimes(2));
 
     // User should still be the successful retry result
-    expect(result.current.user).toEqual(user);
-    expect(result.current.authError).toBeNull();
+    expect(result.current.state).toEqual({ status: "authenticated", user });
     consoleSpy.mockRestore();
   });
 
@@ -444,7 +455,7 @@ describe("AuthContext", () => {
     );
 
     const { result, unmount } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.state).toEqual({ status: "loading" });
 
     unmount();
 
@@ -455,15 +466,19 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
-  it("sets authError for non-Error thrown values", async () => {
+  it("sets error for non-Error thrown values", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedApi.get.mockRejectedValue("string error");
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.authError).toBe("An unknown error occurred");
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "error",
+        error: "An unknown error occurred",
+      }),
+    );
     consoleSpy.mockRestore();
   });
 
@@ -475,23 +490,29 @@ describe("AuthContext", () => {
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.user).toEqual(user));
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
 
-    // Retry fails with 500 — user should be preserved
+    // Retry fails with 500 — user should be preserved via backgroundError
     mockedApi.get.mockRejectedValueOnce(new ApiError(500, "Server down"));
 
     act(() => {
       result.current.retryAuth();
     });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toEqual(user);
-    expect(result.current.authError).toBe("Server down");
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "backgroundError",
+        user,
+        error: "Server down",
+      }),
+    );
     consoleSpy.mockRestore();
   });
 
-  it("sets isLoading to false when localStorage cleared before effect runs", async () => {
-    // Simulate: isLoading initialized to true because token existed at useState time
+  it("sets unauthenticated when localStorage cleared before effect runs", async () => {
+    // Simulate: state initialized to loading because token existed at useState time
     localStorage.setItem("token", "valid-token");
 
     // But clear it before React runs the effect (simulating another tab logging out)
@@ -507,8 +528,9 @@ describe("AuthContext", () => {
 
     const { result } = renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toBeNull();
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "unauthenticated" }),
+    );
     expect(mockedApi.get).not.toHaveBeenCalled();
 
     vi.restoreAllMocks();
@@ -523,7 +545,7 @@ describe("AuthContext", () => {
     );
 
     const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.state).toEqual({ status: "loading" });
 
     const loginUser = { id: "2", email: "bob@b.com", name: "Bob" };
     mockedApi.post.mockResolvedValue({ token: "bob-token", user: loginUser });
@@ -532,16 +554,14 @@ describe("AuthContext", () => {
       await result.current.login("bob@b.com", "password");
     });
 
-    expect(result.current.user).toEqual(loginUser);
-    expect(result.current.token).toBe("bob-token");
+    expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
 
     // verifyAuth resolves with old user — should be ignored
     await act(async () => {
       resolveVerify({ user: { id: "1", email: "alice@a.com", name: "Alice" } });
     });
 
-    expect(result.current.user).toEqual(loginUser);
-    expect(result.current.token).toBe("bob-token");
+    expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
     expect(localStorage.getItem("token")).toBe("bob-token");
   });
 
@@ -554,7 +574,7 @@ describe("AuthContext", () => {
     );
 
     const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.state).toEqual({ status: "loading" });
 
     const loginUser = { id: "1", email: "a@b.com", name: "Alice" };
     mockedApi.post.mockResolvedValue({ token: "new-token", user: loginUser });
@@ -563,7 +583,7 @@ describe("AuthContext", () => {
       await result.current.login("a@b.com", "password");
     });
 
-    expect(result.current.user).toEqual(loginUser);
+    expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
     expect(localStorage.getItem("token")).toBe("new-token");
 
     // verifyAuth 401 for OLD token arrives — must NOT clear new token
@@ -571,12 +591,11 @@ describe("AuthContext", () => {
       rejectVerify(new ApiError(401, "Unauthorized"));
     });
 
-    expect(result.current.user).toEqual(loginUser);
-    expect(result.current.token).toBe("new-token");
+    expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
     expect(localStorage.getItem("token")).toBe("new-token");
   });
 
-  it("logout() cancels in-flight verifyAuth — user stays null", async () => {
+  it("logout() cancels in-flight verifyAuth — stays unauthenticated", async () => {
     localStorage.setItem("token", "valid-token");
 
     let resolveVerify!: (value: unknown) => void;
@@ -585,33 +604,31 @@ describe("AuthContext", () => {
     );
 
     const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.state).toEqual({ status: "loading" });
 
     act(() => {
       result.current.logout();
     });
 
-    expect(result.current.user).toBeNull();
-    expect(result.current.isLoading).toBe(false);
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
 
     // verifyAuth resolves — should be ignored
     await act(async () => {
       resolveVerify({ user: { id: "1", email: "a@b.com", name: "Alice" } });
     });
 
-    expect(result.current.user).toBeNull();
-    expect(result.current.token).toBeNull();
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
     expect(localStorage.getItem("token")).toBeNull();
   });
 
-  it("login() sets isLoading to false during initial loading phase", async () => {
+  it("login() clears loading state on success during initial loading", async () => {
     localStorage.setItem("token", "old-token");
 
     // verifyAuth hangs forever
     mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.state).toEqual({ status: "loading" });
 
     const loginUser = { id: "1", email: "a@b.com", name: "Alice" };
     mockedApi.post.mockResolvedValue({ token: "new-token", user: loginUser });
@@ -620,18 +637,17 @@ describe("AuthContext", () => {
       await result.current.login("a@b.com", "password");
     });
 
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.user).toEqual(loginUser);
+    expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
   });
 
-  it("login() resets isLoading when api call fails during initial loading", async () => {
+  it("login() resets loading when api call fails during initial loading", async () => {
     localStorage.setItem("token", "old-token");
 
     // verifyAuth hangs forever
     mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.state).toEqual({ status: "loading" });
 
     // login fails (e.g. wrong password)
     mockedApi.post.mockRejectedValue(new ApiError(422, "Invalid credentials"));
@@ -640,18 +656,17 @@ describe("AuthContext", () => {
       await result.current.login("a@b.com", "wrong").catch(() => {});
     });
 
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.user).toBeNull();
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
   });
 
-  it("register() resets isLoading when api call fails during initial loading", async () => {
+  it("register() resets loading when api call fails during initial loading", async () => {
     localStorage.setItem("token", "old-token");
 
     // verifyAuth hangs forever
     mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.state).toEqual({ status: "loading" });
 
     // register fails
     mockedApi.post.mockRejectedValue(new ApiError(422, "Email already taken"));
@@ -660,8 +675,7 @@ describe("AuthContext", () => {
       await result.current.register("taken@b.com", "Bob", "password").catch(() => {});
     });
 
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.user).toBeNull();
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
   });
 
   it("register() cancels in-flight verifyAuth — verifyAuth response is ignored", async () => {
@@ -673,7 +687,7 @@ describe("AuthContext", () => {
     );
 
     const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.state).toEqual({ status: "loading" });
 
     const registerUser = { id: "2", email: "bob@b.com", name: "Bob" };
     mockedApi.post.mockResolvedValue({ token: "bob-token", user: registerUser });
@@ -682,16 +696,14 @@ describe("AuthContext", () => {
       await result.current.register("bob@b.com", "Bob", "password");
     });
 
-    expect(result.current.user).toEqual(registerUser);
-    expect(result.current.token).toBe("bob-token");
+    expect(result.current.state).toEqual({ status: "authenticated", user: registerUser });
 
     // verifyAuth resolves with old user — should be ignored
     await act(async () => {
       resolveVerify({ user: { id: "1", email: "alice@a.com", name: "Alice" } });
     });
 
-    expect(result.current.user).toEqual(registerUser);
-    expect(result.current.token).toBe("bob-token");
+    expect(result.current.state).toEqual({ status: "authenticated", user: registerUser });
     expect(localStorage.getItem("token")).toBe("bob-token");
   });
 

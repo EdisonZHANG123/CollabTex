@@ -6,60 +6,52 @@ import type {
   RegisterRequest,
 } from "@collab-tex/shared";
 import { api, ApiError } from "../lib/api";
-import { AuthContext } from "./AuthContextDef";
+import { AuthContext, type AuthState } from "./AuthContextDef";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState<string | null>(
-    () => localStorage.getItem("token"),
+  const [state, setState] = useState<AuthState>(() =>
+    localStorage.getItem("token") ? { status: "loading" } : { status: "unauthenticated" },
   );
-  const [isLoading, setIsLoading] = useState(!!localStorage.getItem("token"));
-  const [authError, setAuthError] = useState<string | null>(null);
   // Cancellation sentinel for verifyAuth race conditions.
   // verifyAuth is fire-and-forget (not awaited), so login/register/logout/retryAuth
   // must cancel any in-flight verification before proceeding — otherwise a stale
   // verifyAuth response could overwrite state set by the newer operation.
   const cancelledRef = useRef({ cancelled: false });
 
-  const verifyAuth = (cancelled: { cancelled: boolean }) => {
+  const verifyAuth = (cancelled: { cancelled: boolean }, previousUser?: AuthUser) => {
     api
       .get<{ user: AuthUser }>("/auth/me")
       .then((data) => {
-        if (!cancelled.cancelled) {
-          if (!data.user) {
-            localStorage.removeItem("token");
-            setToken(null);
-            setUser(null);
-            setAuthError("Server returned an invalid session response");
-            return;
-          }
-          setUser(data.user);
-          setAuthError(null);
+        if (cancelled.cancelled) return;
+        if (!data.user) {
+          localStorage.removeItem("token");
+          setState({ status: "error", error: "Server returned an invalid session response" });
+          return;
         }
+        setState({ status: "authenticated", user: data.user });
       })
       .catch((error: unknown) => {
-        if (!cancelled.cancelled) {
-          if (error instanceof ApiError && error.status === 401) {
-            // Intentional: silently clear session on 401.
-            // No user-facing error — expired sessions are a normal flow.
-            // ProtectedRoute will redirect to /login when user becomes null.
-            localStorage.removeItem("token");
-            setToken(null);
-            setUser(null);
-          } else {
-            console.error("Failed to verify authentication:", error);
-            const msg =
-              error instanceof ApiError
+        if (cancelled.cancelled) return;
+        if (error instanceof ApiError && error.status === 401) {
+          // Intentional: silently clear session on 401.
+          // No user-facing error — expired sessions are a normal flow.
+          // ProtectedRoute will redirect to /login when status becomes unauthenticated.
+          localStorage.removeItem("token");
+          setState({ status: "unauthenticated" });
+        } else {
+          console.error("Failed to verify authentication:", error);
+          const msg =
+            error instanceof ApiError
+              ? error.message
+              : error instanceof Error
                 ? error.message
-                : error instanceof Error
-                  ? error.message
-                  : "An unknown error occurred";
-            setAuthError(msg);
+                : "An unknown error occurred";
+          if (previousUser) {
+            setState({ status: "backgroundError", user: previousUser, error: msg });
+          } else {
+            setState({ status: "error", error: msg });
           }
         }
-      })
-      .finally(() => {
-        if (!cancelled.cancelled) setIsLoading(false);
       });
   };
 
@@ -72,7 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Token may have been removed between render and effect (e.g. another tab).
       // Deferred to satisfy react-hooks/set-state-in-effect.
       queueMicrotask(() => {
-        if (!cancelled.cancelled) setIsLoading(false);
+        if (!cancelled.cancelled) setState({ status: "unauthenticated" });
       });
     } else {
       verifyAuth(cancelled);
@@ -94,12 +86,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new ApiError(0, "Invalid server response");
       }
       localStorage.setItem("token", data.token);
-      setToken(data.token);
-      setUser(data.user);
-      setAuthError(null);
-    } finally {
-      // Covers the race where cancelled verifyAuth never reset isLoading
-      setIsLoading(false);
+      setState({ status: "authenticated", user: data.user });
+    } catch (error) {
+      // On failure, ensure we leave a non-loading state
+      setState((prev) =>
+        prev.status === "loading" ? { status: "unauthenticated" } : prev,
+      );
+      throw error;
     }
   };
 
@@ -115,42 +108,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new ApiError(0, "Invalid server response");
       }
       localStorage.setItem("token", data.token);
-      setToken(data.token);
-      setUser(data.user);
-      setAuthError(null);
-    } finally {
-      // Covers the race where cancelled verifyAuth never reset isLoading
-      setIsLoading(false);
+      setState({ status: "authenticated", user: data.user });
+    } catch (error) {
+      // On failure, ensure we leave a non-loading state
+      setState((prev) =>
+        prev.status === "loading" ? { status: "unauthenticated" } : prev,
+      );
+      throw error;
     }
   };
 
   const retryAuth = () => {
     // Nothing to retry without a stored token
     if (!localStorage.getItem("token")) {
-      setAuthError(null);
-      setIsLoading(false);
+      setState({ status: "unauthenticated" });
       return;
     }
     cancelledRef.current.cancelled = true;
     const cancelled = { cancelled: false };
     cancelledRef.current = cancelled;
-    setAuthError(null);
-    setIsLoading(true);
-    verifyAuth(cancelled);
+    // Capture current user before transitioning to loading, so verifyAuth
+    // can produce backgroundError instead of error if verification fails.
+    const previousUser =
+      state.status === "authenticated" ? state.user :
+      state.status === "backgroundError" ? state.user :
+      undefined;
+    setState({ status: "loading" });
+    verifyAuth(cancelled, previousUser);
   };
 
   const logout = () => {
     cancelledRef.current.cancelled = true;
     localStorage.removeItem("token");
-    setToken(null);
-    setUser(null);
-    setAuthError(null);
-    setIsLoading(false);
+    setState({ status: "unauthenticated" });
   };
 
   return (
     <AuthContext
-      value={{ user, token, login, register, logout, retryAuth, isLoading, authError }}
+      value={{ state, login, register, logout, retryAuth }}
     >
       {children}
     </AuthContext>
