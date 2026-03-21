@@ -50,8 +50,7 @@ async function request<T>(
 
     try {
       const data = await res.json();
-      // Handles both string errors (current backend) and structured errors with
-      // message + fields (per API contract, not yet implemented by backend).
+      // Handles both string errors and structured errors with message + fields.
       if (data.error) {
         if (typeof data.error === "string") {
           message = data.error;
@@ -83,7 +82,7 @@ async function request<T>(
     return (await res.json()) as T;
   } catch (e) {
     if (e instanceof SyntaxError) {
-      throw new ApiError(res.status, "Invalid response format");
+      throw new ApiError(res.status, "Invalid response format", undefined, { cause: e });
     }
     throw e;
   }

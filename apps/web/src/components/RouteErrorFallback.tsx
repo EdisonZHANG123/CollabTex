@@ -2,6 +2,7 @@ import { useRouteError, isRouteErrorResponse } from "react-router-dom";
 
 export function RouteErrorFallback() {
   const error = useRouteError();
+  console.error("Route error:", error);
 
   let message = "An unexpected error occurred.";
   if (isRouteErrorResponse(error)) {

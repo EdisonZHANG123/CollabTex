@@ -29,6 +29,19 @@ function renderWithRouter(element: React.ReactElement) {
   return render(<RouterProvider router={router} />);
 }
 
+function renderWithLoader(loader: () => Promise<unknown>) {
+  const router = createMemoryRouter(
+    [
+      {
+        errorElement: <RouteErrorFallback />,
+        children: [{ path: "/", loader, element: <div>OK</div> }],
+      },
+    ],
+    { initialEntries: ["/"] },
+  );
+  return render(<RouterProvider router={router} />);
+}
+
 describe("RouteErrorFallback", () => {
   it("renders error message when a route throws", () => {
     renderWithRouter(<ThrowingRoute />);
@@ -39,6 +52,20 @@ describe("RouteErrorFallback", () => {
   it("shows reload button", () => {
     renderWithRouter(<ThrowingRoute />);
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+  });
+
+  it("renders status text for route error responses", async () => {
+    renderWithLoader(async () => {
+      throw new Response("", { status: 404, statusText: "Not Found" });
+    });
+    expect(await screen.findByText("Not Found")).toBeInTheDocument();
+  });
+
+  it("renders status code when route error response has no statusText", async () => {
+    renderWithLoader(async () => {
+      throw new Response("", { status: 500 });
+    });
+    expect(await screen.findByText("500 error")).toBeInTheDocument();
   });
 
   it("reload button calls window.location.reload", async () => {

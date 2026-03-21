@@ -23,6 +23,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // verifyAuth response could overwrite state set by the newer operation.
   // retryAuth both cancels the current request AND starts a new one, since it
   // replaces rather than just invalidates the in-flight verification.
+  // Each verifyAuth call captures its own { cancelled: boolean } object. To cancel,
+  // set cancelled = true on the captured object; to start a new request, assign a
+  // fresh object to cancelledRef.current.
   const cancelledRef = useRef({ cancelled: false });
 
   const verifyAuth = useCallback((cancelled: { cancelled: boolean }) => {
@@ -63,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cancelledRef.current = cancelled;
 
     if (!storedToken) {
-      // Token removed between init and effect (e.g. another tab logged out)
+      // Token absent — may have been cleared between render and effect
       dispatch({ type: "VERIFY_INVALID_RESPONSE" });
     } else {
       verifyAuth(cancelled);
