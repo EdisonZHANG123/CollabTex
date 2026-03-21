@@ -872,6 +872,58 @@ describe("AuthContext", () => {
     expect(result.current.state).toEqual({ status: "authenticated", user });
   });
 
+  it("retryAuth() from refreshing state logs out on 401 (expired session during refresh)", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValueOnce({ user });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
+
+    // First retry fails with 500 → backgroundError (user preserved)
+    mockedApi.get.mockRejectedValueOnce(new ApiError(500, "Server down"));
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "backgroundError",
+        user,
+        error: "Server down",
+      }),
+    );
+
+    // Second retry: slow response so we can observe refreshing state
+    let rejectRetry!: (err: Error) => void;
+    mockedApi.get.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectRetry = reject; }),
+    );
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    // Should be in refreshing state (user preserved from backgroundError)
+    expect(result.current.state).toEqual({ status: "refreshing", user });
+
+    // 401 arrives — must clear session, NOT preserve stale user via backgroundError
+    await act(async () => {
+      rejectRetry(new ApiError(401, "Unauthorized"));
+    });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "unauthenticated" }),
+    );
+    expect(localStorage.getItem("token")).toBeNull();
+    consoleSpy.mockRestore();
+  });
+
   it("useAuth throws outside provider", () => {
     expect(() => {
       renderHook(() => useAuth());
