@@ -924,6 +924,92 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
+  it("resets refreshing state to unauthenticated when login fails during retry", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValueOnce({ user });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
+
+    // retryAuth with a slow response to get into "refreshing" state
+    let resolveRetry!: (value: unknown) => void;
+    mockedApi.get.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveRetry = resolve; }),
+    );
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    expect(result.current.state).toEqual({ status: "refreshing", user });
+
+    // login fails while in refreshing state
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Invalid credentials"));
+
+    await act(async () => {
+      await result.current.login("a@b.com", "wrong").catch(() => {});
+    });
+
+    // Must reset to unauthenticated, not stay stuck in refreshing
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
+
+    // Resolve the now-cancelled retryAuth — should be ignored
+    await act(async () => {
+      resolveRetry({ user });
+    });
+
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
+    consoleSpy.mockRestore();
+  });
+
+  it("resets refreshing state to unauthenticated when register fails during retry", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValueOnce({ user });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
+
+    // retryAuth with a slow response to get into "refreshing" state
+    let resolveRetry!: (value: unknown) => void;
+    mockedApi.get.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveRetry = resolve; }),
+    );
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    expect(result.current.state).toEqual({ status: "refreshing", user });
+
+    // register fails while in refreshing state
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Email already taken"));
+
+    await act(async () => {
+      await result.current.register("taken@b.com", "Bob", "password").catch(() => {});
+    });
+
+    // Must reset to unauthenticated, not stay stuck in refreshing
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
+
+    // Resolve the now-cancelled retryAuth — should be ignored
+    await act(async () => {
+      resolveRetry({ user });
+    });
+
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
+    consoleSpy.mockRestore();
+  });
+
   it("useAuth throws outside provider", () => {
     expect(() => {
       renderHook(() => useAuth());

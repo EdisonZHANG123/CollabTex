@@ -22,6 +22,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  // Not wrapped in useCallback: only called from useEffect and retryAuth (via closure),
+  // never passed as a dependency. Uses no component state via closure.
   const verifyAuth = (cancelled: { cancelled: boolean }, previousUser?: AuthUser) => {
     api
       .get<{ user: AuthUser }>("/auth/me")
@@ -67,10 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!storedToken) {
       // Token may have been removed between initial render and effect (e.g. another tab).
-      // Deferred via queueMicrotask to avoid setState during render commit phase.
-      queueMicrotask(() => {
-        if (!cancelled.cancelled) setState({ status: "unauthenticated" });
-      });
+      if (!cancelled.cancelled) setState({ status: "unauthenticated" });
     } else {
       verifyAuth(cancelled);
     }
@@ -95,9 +94,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("token", data.token);
       setState({ status: "authenticated", user: data.user });
     } catch (error) {
-      // On failure, ensure we leave a non-loading state
+      // If a prior verifyAuth/retryAuth left state as loading/refreshing before
+      // cancellation took effect, reset to unauthenticated so the UI is not stuck.
       setState((prev) =>
-        prev.status === "loading" ? { status: "unauthenticated" } : prev,
+        prev.status === "loading" || prev.status === "refreshing"
+          ? { status: "unauthenticated" }
+          : prev,
       );
       throw error;
     }
@@ -119,9 +121,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("token", data.token);
       setState({ status: "authenticated", user: data.user });
     } catch (error) {
-      // On failure, ensure we leave a non-loading state
+      // If a prior verifyAuth/retryAuth left state as loading/refreshing before
+      // cancellation took effect, reset to unauthenticated so the UI is not stuck.
       setState((prev) =>
-        prev.status === "loading" ? { status: "unauthenticated" } : prev,
+        prev.status === "loading" || prev.status === "refreshing"
+          ? { status: "unauthenticated" }
+          : prev,
       );
       throw error;
     }

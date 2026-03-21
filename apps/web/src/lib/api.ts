@@ -49,6 +49,8 @@ async function request<T>(
 
     try {
       const data = await res.json();
+      // Handles both string errors (current backend) and structured errors with
+      // message + fields (per API contract, not yet implemented by backend).
       if (data.error) {
         if (typeof data.error === "string") {
           message = data.error;
