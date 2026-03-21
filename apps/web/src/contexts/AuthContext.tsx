@@ -127,13 +127,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cancelledRef.current.cancelled = true;
     const cancelled = { cancelled: false };
     cancelledRef.current = cancelled;
-    // Capture current user before transitioning to loading, so verifyAuth
-    // can produce backgroundError instead of error if verification fails.
+    // Capture current user so we can use refreshing (keeps UI visible)
+    // instead of loading (replaces UI with spinner).
     const previousUser =
       state.status === "authenticated" ? state.user :
       state.status === "backgroundError" ? state.user :
+      state.status === "refreshing" ? state.user :
       undefined;
-    setState({ status: "loading" });
+    if (previousUser) {
+      setState({ status: "refreshing", user: previousUser });
+    } else {
+      setState({ status: "loading" });
+    }
     verifyAuth(cancelled, previousUser);
   };
 

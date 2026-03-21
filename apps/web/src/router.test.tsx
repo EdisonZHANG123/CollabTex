@@ -193,6 +193,16 @@ describe("ProtectedRoute", () => {
     );
   });
 
+  it("renders child route when refreshing (no loading flash)", () => {
+    const user: AuthUser = { id: "1", email: "a@b.com", name: "Alice" };
+    mockUseAuth.mockReturnValue({
+      state: { status: "refreshing", user },
+    });
+    renderWithRouter("/");
+    expect(screen.getByText("Dashboard")).toBeInTheDocument();
+    expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
+  });
+
   it("renders 'Page not found' for unknown routes", () => {
     mockUseAuth.mockReturnValue({
       state: { status: "unauthenticated" },

@@ -402,6 +402,9 @@ describe("AuthContext", () => {
       result.current.retryAuth();
     });
 
+    // Should use refreshing (not loading) since user was authenticated
+    expect(result.current.state).toEqual({ status: "refreshing", user });
+
     await waitFor(() =>
       expect(result.current.state).toEqual({
         status: "error",
@@ -749,6 +752,34 @@ describe("AuthContext", () => {
       }),
     );
     consoleSpy.mockRestore();
+  });
+
+  it("retryAuth() from authenticated state logs out on 401 (expired session)", async () => {
+    localStorage.setItem("token", "valid-token");
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValueOnce({ user });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
+
+    // Session expired — retry gets 401
+    mockedApi.get.mockRejectedValueOnce(new ApiError(401, "Unauthorized"));
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    // Should transition through refreshing (not loading) since user existed
+    expect(result.current.state).toEqual({ status: "refreshing", user });
+
+    // 401 must clear session — must NOT preserve stale user via backgroundError
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "unauthenticated" }),
+    );
+    expect(localStorage.getItem("token")).toBeNull();
   });
 
   it("login() failure preserves authenticated state", async () => {

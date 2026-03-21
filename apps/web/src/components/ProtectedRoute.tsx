@@ -20,6 +20,8 @@ export default function ProtectedRoute() {
       return <Navigate to="/login" replace state={{ from: location }} />;
     case "authenticated":
       return <Outlet />;
+    case "refreshing":
+      return <Outlet />;
     case "backgroundError":
       return (
         <>

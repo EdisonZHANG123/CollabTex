@@ -6,7 +6,8 @@ export type AuthState =
   | { status: "authenticated"; user: AuthUser }
   | { status: "unauthenticated" }
   | { status: "error"; error: string }
-  | { status: "backgroundError"; user: AuthUser; error: string };
+  | { status: "backgroundError"; user: AuthUser; error: string }
+  | { status: "refreshing"; user: AuthUser };
 
 export interface AuthContextValue {
   state: AuthState;

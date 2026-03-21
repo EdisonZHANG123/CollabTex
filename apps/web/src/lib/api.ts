@@ -1,19 +1,14 @@
 const BASE_URL = "/api";
 
 export class ApiError extends Error {
-  public readonly cause?: unknown;
-
   constructor(
     public readonly status: number,
     message: string,
     public readonly fields?: Record<string, string>,
     options?: { cause?: unknown },
   ) {
-    super(message);
+    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = "ApiError";
-    if (options?.cause !== undefined) {
-      this.cause = options.cause;
-    }
   }
 }
 
