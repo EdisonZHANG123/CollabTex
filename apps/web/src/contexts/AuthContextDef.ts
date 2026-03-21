@@ -49,7 +49,7 @@ export function authReducer(state: AuthState, action: AuthAction): AuthState {
       return { status: "authenticated", user: action.user };
     // Login/register failure should not destroy an existing session.
     // Reset to unauthenticated from `loading` (no prior session) or
-    // `refreshing` (the in-flight retry was cancelled by login/register,
+    // `refreshing` (the in-flight verification was cancelled by login/register,
     // so staying in refreshing would leave the UI stuck).
     // States with a confirmed session (`authenticated`, `backgroundError`)
     // are preserved — the caller receives the error via the re-thrown exception.
@@ -59,6 +59,10 @@ export function authReducer(state: AuthState, action: AuthAction): AuthState {
         : state;
     case "LOGOUT":
       return { status: "unauthenticated" };
+    default: {
+      const _exhaustive: never = action;
+      return _exhaustive;
+    }
   }
 }
 

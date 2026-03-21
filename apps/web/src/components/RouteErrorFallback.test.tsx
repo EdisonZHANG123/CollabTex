@@ -68,6 +68,15 @@ describe("RouteErrorFallback", () => {
     expect(await screen.findByText("500 error")).toBeInTheDocument();
   });
 
+  it("renders generic message for non-Error, non-Response thrown values", async () => {
+    renderWithLoader(async () => {
+      throw "string error";
+    });
+    expect(
+      await screen.findByText("An unexpected error occurred."),
+    ).toBeInTheDocument();
+  });
+
   it("reload button calls window.location.reload", async () => {
     const reloadMock = vi.fn();
     Object.defineProperty(window, "location", {

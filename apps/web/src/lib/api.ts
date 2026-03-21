@@ -71,7 +71,7 @@ async function request<T>(
   }
 
   if (res.status === 204) {
-    // Only DELETE is expected to return 204. Other methods getting 204 indicates
+    // In this API, only DELETE returns 204. Other methods getting 204 indicates
     // an API contract mismatch — throw rather than return undefined as T, which
     // would cause opaque destructuring errors at the call site.
     if (method === "DELETE") return undefined as T;
