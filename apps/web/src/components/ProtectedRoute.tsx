@@ -19,7 +19,16 @@ export default function ProtectedRoute() {
     case "unauthenticated":
       return <Navigate to="/login" replace state={{ from: location }} />;
     case "authenticated":
-    case "backgroundError":
       return <Outlet />;
+    case "backgroundError":
+      return (
+        <>
+          <div role="alert" style={{ padding: "8px 16px", background: "#fef3c7", color: "#92400e" }}>
+            <span>Something went wrong: {state.error}</span>{" "}
+            <button onClick={() => retryAuth()}>Retry</button>
+          </div>
+          <Outlet />
+        </>
+      );
   }
 }

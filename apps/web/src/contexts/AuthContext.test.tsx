@@ -707,6 +707,94 @@ describe("AuthContext", () => {
     expect(localStorage.getItem("token")).toBe("bob-token");
   });
 
+  it("retryAuth() from backgroundError state preserves user on repeated failure", async () => {
+    localStorage.setItem("token", "valid-token");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValueOnce({ user });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
+
+    // First retry fails → backgroundError
+    mockedApi.get.mockRejectedValueOnce(new ApiError(500, "Server down"));
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "backgroundError",
+        user,
+        error: "Server down",
+      }),
+    );
+
+    // Second retry from backgroundError state also fails → should still preserve user
+    mockedApi.get.mockRejectedValueOnce(new ApiError(500, "Still down"));
+
+    act(() => {
+      result.current.retryAuth();
+    });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "backgroundError",
+        user,
+        error: "Still down",
+      }),
+    );
+    consoleSpy.mockRestore();
+  });
+
+  it("login() failure preserves authenticated state", async () => {
+    localStorage.setItem("token", "valid-token");
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValueOnce({ user });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
+
+    // Login fails while already authenticated
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Invalid credentials"));
+
+    await expect(
+      act(() => result.current.login("a@b.com", "wrong")),
+    ).rejects.toThrow("Invalid credentials");
+
+    // Should preserve authenticated state, not revert to unauthenticated
+    expect(result.current.state).toEqual({ status: "authenticated", user });
+  });
+
+  it("register() failure preserves authenticated state", async () => {
+    localStorage.setItem("token", "valid-token");
+    const user = { id: "1", email: "a@b.com", name: "Alice" };
+    mockedApi.get.mockResolvedValueOnce({ user });
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: "authenticated", user }),
+    );
+
+    // Register fails while already authenticated
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Email already taken"));
+
+    await expect(
+      act(() => result.current.register("taken@b.com", "Bob", "password")),
+    ).rejects.toThrow("Email already taken");
+
+    // Should preserve authenticated state
+    expect(result.current.state).toEqual({ status: "authenticated", user });
+  });
+
   it("useAuth throws outside provider", () => {
     expect(() => {
       renderHook(() => useAuth());

@@ -137,15 +137,31 @@ describe("ProtectedRoute", () => {
     expect(logout).toHaveBeenCalledOnce();
   });
 
-  it("renders child route when in backgroundError state", () => {
+  it("renders child route with error banner when in backgroundError state", () => {
+    const retryAuth = vi.fn();
     const user: AuthUser = { id: "1", email: "a@b.com", name: "Alice" };
     mockUseAuth.mockReturnValue({
       state: { status: "backgroundError", user, error: "Stale error" },
-      retryAuth: vi.fn(),
+      retryAuth,
       logout: vi.fn(),
     });
     renderWithRouter("/");
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong: Stale error");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("backgroundError retry button calls retryAuth", () => {
+    const retryAuth = vi.fn();
+    const user: AuthUser = { id: "1", email: "a@b.com", name: "Alice" };
+    mockUseAuth.mockReturnValue({
+      state: { status: "backgroundError", user, error: "Stale error" },
+      retryAuth,
+      logout: vi.fn(),
+    });
+    renderWithRouter("/");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retryAuth).toHaveBeenCalledOnce();
   });
 
   it("redirect to /login carries state.from with current location", () => {

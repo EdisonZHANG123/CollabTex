@@ -218,14 +218,21 @@ describe("api", () => {
     expect((error as ApiError).cause).toBe(original);
   });
 
-  it("rethrows non-SyntaxError from error response JSON parsing", async () => {
+  it("wraps non-SyntaxError from error response JSON parsing in ApiError", async () => {
+    const cause = new TypeError("Cannot read properties");
     mockFetch.mockResolvedValue({
       ok: false,
       status: 500,
       statusText: "Internal Server Error",
-      json: () => Promise.reject(new TypeError("Cannot read properties")),
+      json: () => Promise.reject(cause),
     });
-    await expect(api.get("/broken")).rejects.toBeInstanceOf(TypeError);
+    const error = await api.get("/broken").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      status: 500,
+      message: "Internal Server Error",
+    });
+    expect((error as ApiError).cause).toBe(cause);
   });
 
   it("rethrows non-SyntaxError from success response JSON parsing", async () => {

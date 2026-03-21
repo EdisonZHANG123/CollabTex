@@ -64,7 +64,8 @@ async function request<T>(
         }
       }
     } catch (e) {
-      if (!(e instanceof SyntaxError)) throw e;
+      if (!(e instanceof SyntaxError))
+        throw new ApiError(res.status, res.statusText || `Request failed (${res.status})`, undefined, { cause: e });
       // body wasn't JSON, use statusText
     }
 
@@ -89,5 +90,5 @@ export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
-  delete: <T = void>(path: string) => request<T>("DELETE", path),
+  delete: (path: string): Promise<void> => request<void>("DELETE", path),
 };
