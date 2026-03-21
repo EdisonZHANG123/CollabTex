@@ -32,5 +32,9 @@ export default function ProtectedRoute() {
           <Outlet />
         </>
       );
+    default: {
+      const _exhaustive: never = state;
+      return _exhaustive;
+    }
   }
 }

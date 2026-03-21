@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // replaces rather than just invalidates the in-flight verification.
   const cancelledRef = useRef({ cancelled: false });
 
-  const verifyAuth = (cancelled: { cancelled: boolean }) => {
+  const verifyAuth = useCallback((cancelled: { cancelled: boolean }) => {
     api
       .get<{ user: AuthUser }>("/auth/me")
       .then((data) => {
@@ -55,7 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "VERIFY_FAIL", error: msg });
         }
       });
-  };
+  }, []);
 
   useEffect(() => {
     const storedToken = localStorage.getItem("token");
@@ -64,7 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!storedToken) {
       // Token removed between init and effect (e.g. another tab logged out)
-      if (!cancelled.cancelled) dispatch({ type: "VERIFY_INVALID_RESPONSE" });
+      dispatch({ type: "VERIFY_INVALID_RESPONSE" });
     } else {
       verifyAuth(cancelled);
     }
@@ -72,8 +72,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelledRef.current.cancelled = true;
     };
-  }, []);
+  }, [verifyAuth]);
 
+  /** @throws {ApiError} Callers must catch — auth failure is re-thrown after dispatching. */
   const login = useCallback(async (email: string, password: string) => {
     cancelledRef.current.cancelled = true;
     try {
@@ -92,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** @throws {ApiError} Callers must catch — auth failure is re-thrown after dispatching. */
   const register = useCallback(async (email: string, name: string, password: string) => {
     cancelledRef.current.cancelled = true;
     try {
@@ -121,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cancelledRef.current = cancelled;
     dispatch({ type: "VERIFY_START" });
     verifyAuth(cancelled);
-  }, []);
+  }, [verifyAuth]);
 
   const logout = useCallback(() => {
     cancelledRef.current.cancelled = true;

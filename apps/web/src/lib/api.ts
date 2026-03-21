@@ -4,7 +4,7 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
-    public readonly fields?: Record<string, string>,
+    public readonly fields?: Readonly<Record<string, string>>,
     options?: { cause?: unknown },
   ) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
@@ -42,7 +42,8 @@ async function request<T>(
   }
 
   // No special 401 interception (e.g., auto-redirect or token refresh).
-  // 401s throw as normal ApiErrors; AuthContext catches them to coordinate session cleanup.
+  // 401s throw as normal ApiErrors. AuthContext catches 401s from /auth/me
+  // to coordinate session cleanup; other 401s are thrown to callers.
   if (!res.ok) {
     let message = res.statusText || `Request failed (${res.status})`;
     let fields: Record<string, string> | undefined;

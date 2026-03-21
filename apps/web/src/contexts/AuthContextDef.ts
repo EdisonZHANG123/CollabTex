@@ -48,8 +48,10 @@ export function authReducer(state: AuthState, action: AuthAction): AuthState {
     case "AUTH_SUCCESS":
       return { status: "authenticated", user: action.user };
     // Login/register failure should not destroy an existing session.
-    // Only reset to unauthenticated from transient states (loading/refreshing)
-    // where no session was established.
+    // Only reset to unauthenticated from `loading` (no prior session) or
+    // `refreshing` (session is being re-validated, not yet confirmed).
+    // States with a confirmed session (`authenticated`, `backgroundError`)
+    // are preserved.
     case "AUTH_OPERATION_FAILED":
       return state.status === "loading" || state.status === "refreshing"
         ? { status: "unauthenticated" }

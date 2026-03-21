@@ -5,17 +5,17 @@ interface Props {
 }
 
 interface State {
-  hasError: boolean;
+  error: string | null;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { error: null };
   }
 
-  static getDerivedStateFromError(): State {
-    return { hasError: true };
+  static getDerivedStateFromError(error: unknown): State {
+    return { error: error instanceof Error ? error.message : "An unexpected error occurred." };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -23,11 +23,11 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   render() {
-    if (this.state.hasError) {
+    if (this.state.error !== null) {
       return (
         <div style={{ padding: "2rem", textAlign: "center" }}>
           <h1>Something went wrong</h1>
-          <p>An unexpected error occurred.</p>
+          <p>{this.state.error}</p>
           <button
             onClick={() => window.location.reload()}
             style={{ marginTop: "1rem", padding: "0.5rem 1rem" }}
