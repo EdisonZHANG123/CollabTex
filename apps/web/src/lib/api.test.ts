@@ -1,4 +1,4 @@
-import { api, ApiError } from "./api";
+import { api, ApiError, NETWORK_ERROR_STATUS } from "./api";
 
 const mockFetch = vi.fn();
 globalThis.fetch = mockFetch;
@@ -197,7 +197,7 @@ describe("api", () => {
   it("throws ApiError with original error message on network failure", async () => {
     mockFetch.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(api.get("/offline")).rejects.toMatchObject({
-      status: 0,
+      status: NETWORK_ERROR_STATUS,
       message: "Failed to fetch",
     });
   });
@@ -205,7 +205,7 @@ describe("api", () => {
   it("falls back to 'Network error' for non-Error thrown values", async () => {
     mockFetch.mockRejectedValue("connection refused");
     await expect(api.get("/offline")).rejects.toMatchObject({
-      status: 0,
+      status: NETWORK_ERROR_STATUS,
       message: "Network error",
     });
   });
@@ -251,13 +251,35 @@ describe("api", () => {
     expect(options.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it("throws ApiError on non-DELETE 204 response", async () => {
+  it("returns undefined for PATCH 204 response", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 204,
+      json: () => Promise.reject(new Error("no body")),
+    });
+    const result = await api.patch("/projects/1/nodes/move", { parentId: "2" });
+    expect(result).toBeUndefined();
+  });
+
+  it("throws ApiError on GET 204 response", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
       status: 204,
       json: () => Promise.reject(new Error("no body")),
     });
     await expect(api.get("/items")).rejects.toMatchObject({
+      status: 204,
+      message: expect.stringContaining("Unexpected empty response"),
+    });
+  });
+
+  it("throws ApiError on POST 204 response", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 204,
+      json: () => Promise.reject(new Error("no body")),
+    });
+    await expect(api.post("/items", {})).rejects.toMatchObject({
       status: 204,
       message: expect.stringContaining("Unexpected empty response"),
     });

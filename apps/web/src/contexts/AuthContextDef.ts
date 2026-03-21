@@ -68,7 +68,9 @@ export function authReducer(state: AuthState, action: AuthAction): AuthState {
 
 export interface AuthContextValue {
   state: AuthState;
+  /** @throws {ApiError} on invalid credentials or network failure */
   login: (email: string, password: string) => Promise<void>;
+  /** @throws {ApiError} on validation failure or network failure */
   register: (email: string, name: string, password: string) => Promise<void>;
   logout: () => void;
   retryAuth: () => void;

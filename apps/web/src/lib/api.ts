@@ -1,5 +1,7 @@
 const BASE_URL = "/api";
 
+export const NETWORK_ERROR_STATUS = 0 as const;
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -37,8 +39,7 @@ async function request<T>(
       signal: AbortSignal.timeout(30_000),
     });
   } catch (err) {
-    // Status 0 is a sentinel for network errors (no HTTP response received)
-    throw new ApiError(0, err instanceof Error ? err.message : "Network error", undefined, { cause: err });
+    throw new ApiError(NETWORK_ERROR_STATUS, err instanceof Error ? err.message : "Network error", undefined, { cause: err });
   }
 
   // No special 401 interception (e.g., auto-redirect or token refresh).
@@ -71,10 +72,10 @@ async function request<T>(
   }
 
   if (res.status === 204) {
-    // In this API, only DELETE returns 204. Other methods getting 204 indicates
-    // an API contract mismatch — throw rather than return undefined as T, which
-    // would cause opaque destructuring errors at the call site.
-    if (method === "DELETE") return undefined as T;
+    // DELETE and several PATCH endpoints (move, rename) return 204 per the API spec.
+    // Methods not expected to return 204 indicate an API contract mismatch — throw
+    // rather than return undefined as T, which would cause opaque destructuring errors.
+    if (method === "DELETE" || method === "PATCH") return undefined as T;
     throw new ApiError(204, `Unexpected empty response from ${method} ${path}`);
   }
 
