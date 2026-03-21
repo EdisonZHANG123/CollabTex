@@ -41,16 +41,12 @@ async function request<T>(
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
-    // AbortError passthrough: enables callers to use AbortController for request cancellation
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw err;
-    }
     // Status 0 is a sentinel for network errors (no HTTP response received)
     throw new ApiError(0, err instanceof Error ? err.message : "Network error", undefined, { cause: err });
   }
 
-  // 401 handling is deliberately NOT here — AuthContext handles session expiry
-  // so it can coordinate state (clear user, token, redirect) in one place.
+  // No special 401 interception (e.g., auto-redirect or token refresh).
+  // 401s throw as normal ApiErrors; AuthContext catches them to coordinate session cleanup.
   if (!res.ok) {
     let message = res.statusText || `Request failed (${res.status})`;
     let fields: Record<string, string> | undefined;

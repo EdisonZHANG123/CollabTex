@@ -54,7 +54,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 : error instanceof Error
                   ? error.message
                   : "An unknown error occurred";
-            setUser(null);
             setAuthError(msg);
           }
         }

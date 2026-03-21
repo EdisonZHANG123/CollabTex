@@ -467,7 +467,7 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
-  it("clears user on non-401 error during retryAuth", async () => {
+  it("preserves authenticated user when retryAuth fails with transient error", async () => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const user = { id: "1", email: "a@b.com", name: "Alice" };
@@ -477,7 +477,7 @@ describe("AuthContext", () => {
 
     await waitFor(() => expect(result.current.user).toEqual(user));
 
-    // Retry fails with 500
+    // Retry fails with 500 — user should be preserved
     mockedApi.get.mockRejectedValueOnce(new ApiError(500, "Server down"));
 
     act(() => {
@@ -485,7 +485,7 @@ describe("AuthContext", () => {
     });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toBeNull();
+    expect(result.current.user).toEqual(user);
     expect(result.current.authError).toBe("Server down");
     consoleSpy.mockRestore();
   });

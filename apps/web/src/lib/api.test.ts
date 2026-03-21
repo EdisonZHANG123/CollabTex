@@ -210,10 +210,12 @@ describe("api", () => {
     });
   });
 
-  it("rethrows AbortError without wrapping", async () => {
-    const abortError = new DOMException("The operation was aborted", "AbortError");
-    mockFetch.mockRejectedValue(abortError);
-    await expect(api.get("/cancelled")).rejects.toBe(abortError);
+  it("preserves original error as cause on network failure", async () => {
+    const original = new TypeError("Failed to fetch");
+    mockFetch.mockRejectedValue(original);
+    const error = await api.get("/offline").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).cause).toBe(original);
   });
 
   it("rethrows non-SyntaxError from error response JSON parsing", async () => {
