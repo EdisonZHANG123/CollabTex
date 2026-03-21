@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AuthProvider } from "./AuthContext";
 import { useAuth } from "./useAuth";
 import { api, ApiError } from "../lib/api";
+import { authReducer, type AuthState } from "./AuthContextDef";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
@@ -1014,5 +1015,105 @@ describe("AuthContext", () => {
     expect(() => {
       renderHook(() => useAuth());
     }).toThrow("useAuth must be used within AuthProvider");
+  });
+});
+
+describe("authReducer", () => {
+  const user = { id: "1", email: "a@b.com", name: "Alice" };
+
+  const allStates: AuthState[] = [
+    { status: "loading" },
+    { status: "unauthenticated" },
+    { status: "authenticated", user },
+    { status: "error", error: "fail" },
+    { status: "backgroundError", user, error: "fail" },
+    { status: "refreshing", user },
+  ];
+
+  describe("VERIFY_START", () => {
+    it.each([
+      [{ status: "loading" } as AuthState, { status: "loading" }],
+      [{ status: "unauthenticated" } as AuthState, { status: "loading" }],
+      [{ status: "error", error: "fail" } as AuthState, { status: "loading" }],
+      [{ status: "authenticated", user } as AuthState, { status: "refreshing", user }],
+      [{ status: "backgroundError", user, error: "fail" } as AuthState, { status: "refreshing", user }],
+      [{ status: "refreshing", user } as AuthState, { status: "refreshing", user }],
+    ])("from %j → %j", (state, expected) => {
+      expect(authReducer(state, { type: "VERIFY_START" })).toEqual(expected);
+    });
+  });
+
+  describe("VERIFY_SUCCESS", () => {
+    const newUser = { id: "2", email: "b@c.com", name: "Bob" };
+
+    it.each(allStates)("from %j → authenticated with new user", (state) => {
+      expect(authReducer(state, { type: "VERIFY_SUCCESS", user: newUser })).toEqual({
+        status: "authenticated",
+        user: newUser,
+      });
+    });
+  });
+
+  describe("VERIFY_INVALID_RESPONSE", () => {
+    it.each(allStates)("from %j → unauthenticated", (state) => {
+      expect(authReducer(state, { type: "VERIFY_INVALID_RESPONSE" })).toEqual({
+        status: "unauthenticated",
+      });
+    });
+  });
+
+  describe("VERIFY_FAIL", () => {
+    it.each([
+      [{ status: "loading" } as AuthState, { status: "error", error: "net" }],
+      [{ status: "unauthenticated" } as AuthState, { status: "error", error: "net" }],
+      [{ status: "error", error: "old" } as AuthState, { status: "error", error: "net" }],
+      [{ status: "authenticated", user } as AuthState, { status: "backgroundError", user, error: "net" }],
+      [{ status: "backgroundError", user, error: "old" } as AuthState, { status: "backgroundError", user, error: "net" }],
+      [{ status: "refreshing", user } as AuthState, { status: "backgroundError", user, error: "net" }],
+    ])("from %j → %j", (state, expected) => {
+      expect(authReducer(state, { type: "VERIFY_FAIL", error: "net" })).toEqual(expected);
+    });
+  });
+
+  describe("AUTH_SUCCESS", () => {
+    const newUser = { id: "2", email: "b@c.com", name: "Bob" };
+
+    it.each(allStates)("from %j → authenticated with new user", (state) => {
+      expect(authReducer(state, { type: "AUTH_SUCCESS", user: newUser })).toEqual({
+        status: "authenticated",
+        user: newUser,
+      });
+    });
+  });
+
+  describe("AUTH_OPERATION_FAILED", () => {
+    it("from loading → unauthenticated", () => {
+      expect(authReducer({ status: "loading" }, { type: "AUTH_OPERATION_FAILED" })).toEqual({
+        status: "unauthenticated",
+      });
+    });
+
+    it("from refreshing → unauthenticated", () => {
+      expect(authReducer({ status: "refreshing", user }, { type: "AUTH_OPERATION_FAILED" })).toEqual({
+        status: "unauthenticated",
+      });
+    });
+
+    it.each([
+      { status: "unauthenticated" } as AuthState,
+      { status: "authenticated", user } as AuthState,
+      { status: "error", error: "fail" } as AuthState,
+      { status: "backgroundError", user, error: "fail" } as AuthState,
+    ])("from %j → preserves state", (state) => {
+      expect(authReducer(state, { type: "AUTH_OPERATION_FAILED" })).toEqual(state);
+    });
+  });
+
+  describe("LOGOUT", () => {
+    it.each(allStates)("from %j → unauthenticated", (state) => {
+      expect(authReducer(state, { type: "LOGOUT" })).toEqual({
+        status: "unauthenticated",
+      });
+    });
   });
 });
