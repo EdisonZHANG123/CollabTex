@@ -17,15 +17,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.getItem("token") !== null,
     initialState,
   );
-  // Cancellation sentinel for verifyAuth race conditions.
-  // verifyAuth is fire-and-forget (not awaited), so login/register/logout
-  // must cancel any in-flight verification before proceeding — otherwise a stale
-  // verifyAuth response could overwrite state set by the newer operation.
-  // retryAuth both cancels the current request AND starts a new one, since it
-  // replaces rather than just invalidates the in-flight verification.
-  // Each verifyAuth call captures its own { cancelled: boolean } object. To cancel,
-  // set cancelled = true on the captured object; to start a new request, assign a
-  // fresh object to cancelledRef.current.
+  // Each verifyAuth call captures its own { cancelled: boolean } object.
+  // login/register/logout cancel in-flight verification by setting cancelled = true;
+  // retryAuth cancels AND starts a new request by assigning a fresh object.
   const cancelledRef = useRef({ cancelled: false });
 
   const verifyAuth = useCallback((cancelled: { cancelled: boolean }) => {
@@ -86,14 +80,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
       } satisfies LoginRequest);
       if (!data.token || !data.user) {
-        throw new ApiError(422, "Invalid server response: missing token or user");
+        throw new ApiError(0, "Invalid server response: missing token or user");
       }
       localStorage.setItem("token", data.token);
       dispatch({ type: "AUTH_SUCCESS", user: data.user });
     } catch (error) {
-      if (error instanceof ApiError) {
-        dispatch({ type: "AUTH_OPERATION_FAILED" });
-      }
+      dispatch({ type: "AUTH_OPERATION_FAILED" });
       throw error;
     }
   }, []);
@@ -108,14 +100,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
       } satisfies RegisterRequest);
       if (!data.token || !data.user) {
-        throw new ApiError(422, "Invalid server response: missing token or user");
+        throw new ApiError(0, "Invalid server response: missing token or user");
       }
       localStorage.setItem("token", data.token);
       dispatch({ type: "AUTH_SUCCESS", user: data.user });
     } catch (error) {
-      if (error instanceof ApiError) {
-        dispatch({ type: "AUTH_OPERATION_FAILED" });
-      }
+      dispatch({ type: "AUTH_OPERATION_FAILED" });
       throw error;
     }
   }, []);

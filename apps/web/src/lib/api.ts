@@ -1,7 +1,5 @@
 const BASE_URL = "/api";
 
-// Sentinel for network errors (fetch failures, timeouts). 0 is not a valid HTTP
-// status code, matching the XMLHttpRequest convention for network failures.
 export const NETWORK_ERROR_STATUS = 0 as const;
 
 export class ApiError extends Error {
@@ -75,10 +73,7 @@ async function request<T>(
   }
 
   if (res.status === 204) {
-    // DELETE endpoints and some PATCH endpoints (nodes/move, nodes/rename) return 204 per
-    // the API spec. Other PATCH endpoints return 200 with JSON and won't reach this branch.
-    // Methods not expected to return 204 indicate an API contract mismatch — throw
-    // rather than return undefined as T, which would cause opaque destructuring errors.
+    // DELETE and some PATCH endpoints return 204 per API spec; other methods indicate a mismatch.
     if (method === "DELETE" || method === "PATCH") return undefined as T;
     throw new ApiError(204, `Unexpected empty response from ${method} ${path}`);
   }

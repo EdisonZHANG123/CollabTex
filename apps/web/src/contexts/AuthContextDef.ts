@@ -47,14 +47,8 @@ export function authReducer(state: AuthState, action: AuthAction): AuthState {
     }
     case "AUTH_SUCCESS":
       return { status: "authenticated", user: action.user };
-    // Login/register failure should not destroy an existing session.
-    // Reset to unauthenticated from `loading` (no prior session) or
-    // `refreshing` (the in-flight verification was cancelled by login/register,
-    // so staying in refreshing would leave the UI stuck).
-    // States with a confirmed session (`authenticated`, `backgroundError`)
-    // are preserved — the caller receives the error via the re-thrown exception.
-    // The `error` state is also preserved — if verification failed and a subsequent
-    // login/register also fails, the original error remains visible.
+    // Resets loading/refreshing (would leave UI stuck) but preserves
+    // authenticated/backgroundError/error (existing session or error stays visible).
     case "AUTH_OPERATION_FAILED":
       return state.status === "loading" || state.status === "refreshing"
         ? { status: "unauthenticated" }

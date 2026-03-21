@@ -534,7 +534,10 @@ describe("AuthContext", () => {
     vi.restoreAllMocks();
   });
 
-  it("login() cancels in-flight verifyAuth — verifyAuth response is ignored", async () => {
+  it.each([
+    { op: "login", call: (auth: ReturnType<typeof useAuth>) => auth.login("bob@b.com", "password") },
+    { op: "register", call: (auth: ReturnType<typeof useAuth>) => auth.register("bob@b.com", "Bob", "password") },
+  ])("$op() cancels in-flight verifyAuth — verifyAuth response is ignored", async ({ call }) => {
     localStorage.setItem("token", "old-token");
 
     let resolveVerify!: (value: unknown) => void;
@@ -545,21 +548,20 @@ describe("AuthContext", () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
     expect(result.current.state).toEqual({ status: "loading" });
 
-    const loginUser = { id: "2", email: "bob@b.com", name: "Bob" };
-    mockedApi.post.mockResolvedValue({ token: "bob-token", user: loginUser });
+    const newUser = { id: "2", email: "bob@b.com", name: "Bob" };
+    mockedApi.post.mockResolvedValue({ token: "bob-token", user: newUser });
 
     await act(async () => {
-      await result.current.login("bob@b.com", "password");
+      await call(result.current);
     });
 
-    expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
+    expect(result.current.state).toEqual({ status: "authenticated", user: newUser });
 
-    // verifyAuth resolves with old user — should be ignored
     await act(async () => {
       resolveVerify({ user: { id: "1", email: "alice@a.com", name: "Alice" } });
     });
 
-    expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
+    expect(result.current.state).toEqual({ status: "authenticated", user: newUser });
     expect(localStorage.getItem("token")).toBe("bob-token");
   });
 
@@ -638,71 +640,24 @@ describe("AuthContext", () => {
     expect(result.current.state).toEqual({ status: "authenticated", user: loginUser });
   });
 
-  it("login() resets loading when api call fails during initial loading", async () => {
+  it.each([
+    { op: "login", call: (auth: ReturnType<typeof useAuth>) => auth.login("a@b.com", "wrong") },
+    { op: "register", call: (auth: ReturnType<typeof useAuth>) => auth.register("taken@b.com", "Bob", "password") },
+  ])("$op() resets loading when api call fails during initial loading", async ({ call }) => {
     localStorage.setItem("token", "old-token");
 
-    // verifyAuth hangs forever
     mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
 
     const { result } = renderHook(() => useAuth(), { wrapper });
     expect(result.current.state).toEqual({ status: "loading" });
 
-    // login fails (e.g. wrong password)
-    mockedApi.post.mockRejectedValue(new ApiError(422, "Invalid credentials"));
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Auth failed"));
 
     await act(async () => {
-      await result.current.login("a@b.com", "wrong").catch(() => {});
+      await call(result.current).catch(() => {});
     });
 
     expect(result.current.state).toEqual({ status: "unauthenticated" });
-  });
-
-  it("register() resets loading when api call fails during initial loading", async () => {
-    localStorage.setItem("token", "old-token");
-
-    // verifyAuth hangs forever
-    mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
-
-    const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.state).toEqual({ status: "loading" });
-
-    // register fails
-    mockedApi.post.mockRejectedValue(new ApiError(422, "Email already taken"));
-
-    await act(async () => {
-      await result.current.register("taken@b.com", "Bob", "password").catch(() => {});
-    });
-
-    expect(result.current.state).toEqual({ status: "unauthenticated" });
-  });
-
-  it("register() cancels in-flight verifyAuth — verifyAuth response is ignored", async () => {
-    localStorage.setItem("token", "old-token");
-
-    let resolveVerify!: (value: unknown) => void;
-    mockedApi.get.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveVerify = resolve; }),
-    );
-
-    const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.state).toEqual({ status: "loading" });
-
-    const registerUser = { id: "2", email: "bob@b.com", name: "Bob" };
-    mockedApi.post.mockResolvedValue({ token: "bob-token", user: registerUser });
-
-    await act(async () => {
-      await result.current.register("bob@b.com", "Bob", "password");
-    });
-
-    expect(result.current.state).toEqual({ status: "authenticated", user: registerUser });
-
-    // verifyAuth resolves with old user — should be ignored
-    await act(async () => {
-      resolveVerify({ user: { id: "1", email: "alice@a.com", name: "Alice" } });
-    });
-
-    expect(result.current.state).toEqual({ status: "authenticated", user: registerUser });
-    expect(localStorage.getItem("token")).toBe("bob-token");
   });
 
   it("retryAuth() from backgroundError state preserves user on repeated failure", async () => {
@@ -829,7 +784,10 @@ describe("AuthContext", () => {
     expect(localStorage.getItem("token")).toBeNull();
   });
 
-  it("login() failure preserves authenticated state", async () => {
+  it.each([
+    { op: "login", call: (auth: ReturnType<typeof useAuth>) => auth.login("a@b.com", "wrong") },
+    { op: "register", call: (auth: ReturnType<typeof useAuth>) => auth.register("taken@b.com", "Bob", "password") },
+  ])("$op() failure preserves authenticated state", async ({ call }) => {
     localStorage.setItem("token", "valid-token");
     const user = { id: "1", email: "a@b.com", name: "Alice" };
     mockedApi.get.mockResolvedValueOnce({ user });
@@ -840,36 +798,9 @@ describe("AuthContext", () => {
       expect(result.current.state).toEqual({ status: "authenticated", user }),
     );
 
-    // Login fails while already authenticated
-    mockedApi.post.mockRejectedValue(new ApiError(422, "Invalid credentials"));
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Auth failed"));
 
-    await expect(
-      act(() => result.current.login("a@b.com", "wrong")),
-    ).rejects.toThrow("Invalid credentials");
-
-    // Should preserve authenticated state, not revert to unauthenticated
-    expect(result.current.state).toEqual({ status: "authenticated", user });
-  });
-
-  it("register() failure preserves authenticated state", async () => {
-    localStorage.setItem("token", "valid-token");
-    const user = { id: "1", email: "a@b.com", name: "Alice" };
-    mockedApi.get.mockResolvedValueOnce({ user });
-
-    const { result } = renderHook(() => useAuth(), { wrapper });
-
-    await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "authenticated", user }),
-    );
-
-    // Register fails while already authenticated
-    mockedApi.post.mockRejectedValue(new ApiError(422, "Email already taken"));
-
-    await expect(
-      act(() => result.current.register("taken@b.com", "Bob", "password")),
-    ).rejects.toThrow("Email already taken");
-
-    // Should preserve authenticated state
+    await expect(act(() => call(result.current))).rejects.toThrow("Auth failed");
     expect(result.current.state).toEqual({ status: "authenticated", user });
   });
 
@@ -925,7 +856,10 @@ describe("AuthContext", () => {
     consoleSpy.mockRestore();
   });
 
-  it("resets refreshing state to unauthenticated when login fails during retry", async () => {
+  it.each([
+    { op: "login", call: (auth: ReturnType<typeof useAuth>) => auth.login("a@b.com", "wrong") },
+    { op: "register", call: (auth: ReturnType<typeof useAuth>) => auth.register("taken@b.com", "Bob", "password") },
+  ])("resets refreshing state to unauthenticated when $op() fails during retry", async ({ call }) => {
     localStorage.setItem("token", "valid-token");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const user = { id: "1", email: "a@b.com", name: "Alice" };
@@ -937,7 +871,6 @@ describe("AuthContext", () => {
       expect(result.current.state).toEqual({ status: "authenticated", user }),
     );
 
-    // retryAuth with a slow response to get into "refreshing" state
     let resolveRetry!: (value: unknown) => void;
     mockedApi.get.mockImplementationOnce(
       () => new Promise((resolve) => { resolveRetry = resolve; }),
@@ -949,123 +882,20 @@ describe("AuthContext", () => {
 
     expect(result.current.state).toEqual({ status: "refreshing", user });
 
-    // login fails while in refreshing state
-    mockedApi.post.mockRejectedValue(new ApiError(422, "Invalid credentials"));
+    mockedApi.post.mockRejectedValue(new ApiError(422, "Auth failed"));
 
     await act(async () => {
-      await result.current.login("a@b.com", "wrong").catch(() => {});
+      await call(result.current).catch(() => {});
     });
 
-    // Must reset to unauthenticated, not stay stuck in refreshing
     expect(result.current.state).toEqual({ status: "unauthenticated" });
 
-    // Resolve the now-cancelled retryAuth — should be ignored
     await act(async () => {
       resolveRetry({ user });
     });
 
     expect(result.current.state).toEqual({ status: "unauthenticated" });
     consoleSpy.mockRestore();
-  });
-
-  it("resets refreshing state to unauthenticated when register fails during retry", async () => {
-    localStorage.setItem("token", "valid-token");
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const user = { id: "1", email: "a@b.com", name: "Alice" };
-    mockedApi.get.mockResolvedValueOnce({ user });
-
-    const { result } = renderHook(() => useAuth(), { wrapper });
-
-    await waitFor(() =>
-      expect(result.current.state).toEqual({ status: "authenticated", user }),
-    );
-
-    // retryAuth with a slow response to get into "refreshing" state
-    let resolveRetry!: (value: unknown) => void;
-    mockedApi.get.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveRetry = resolve; }),
-    );
-
-    act(() => {
-      result.current.retryAuth();
-    });
-
-    expect(result.current.state).toEqual({ status: "refreshing", user });
-
-    // register fails while in refreshing state
-    mockedApi.post.mockRejectedValue(new ApiError(422, "Email already taken"));
-
-    await act(async () => {
-      await result.current.register("taken@b.com", "Bob", "password").catch(() => {});
-    });
-
-    // Must reset to unauthenticated, not stay stuck in refreshing
-    expect(result.current.state).toEqual({ status: "unauthenticated" });
-
-    // Resolve the now-cancelled retryAuth — should be ignored
-    await act(async () => {
-      resolveRetry({ user });
-    });
-
-    expect(result.current.state).toEqual({ status: "unauthenticated" });
-    consoleSpy.mockRestore();
-  });
-
-  it("login() does not dispatch AUTH_OPERATION_FAILED for non-ApiError", async () => {
-    mockedApi.post.mockRejectedValue(new TypeError("Cannot read properties of undefined"));
-
-    const { result } = renderHook(() => useAuth(), { wrapper });
-
-    await expect(
-      act(() => result.current.login("a@b.com", "password")),
-    ).rejects.toThrow(TypeError);
-
-    // State should NOT be reset to unauthenticated — non-ApiError should not
-    // trigger AUTH_OPERATION_FAILED dispatch. From initial unauthenticated state,
-    // since no dispatch happens, it stays unauthenticated (same value but for
-    // the right reason). The key difference is observable from loading/refreshing states.
-    expect(result.current.state).toEqual({ status: "unauthenticated" });
-  });
-
-  it("login() does not reset loading state for non-ApiError", async () => {
-    localStorage.setItem("token", "old-token");
-
-    // verifyAuth hangs forever — keeps state in loading
-    mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
-
-    const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.state).toEqual({ status: "loading" });
-
-    // login throws a programming bug (TypeError), not an ApiError
-    mockedApi.post.mockRejectedValue(new TypeError("Cannot read properties of undefined"));
-
-    await act(async () => {
-      await result.current.login("a@b.com", "password").catch(() => {});
-    });
-
-    // Should stay in loading — TypeError is a programming bug, not an auth failure.
-    // AUTH_OPERATION_FAILED should NOT be dispatched for non-ApiError.
-    expect(result.current.state).toEqual({ status: "loading" });
-  });
-
-  it("register() does not reset loading state for non-ApiError", async () => {
-    localStorage.setItem("token", "old-token");
-
-    // verifyAuth hangs forever — keeps state in loading
-    mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
-
-    const { result } = renderHook(() => useAuth(), { wrapper });
-    expect(result.current.state).toEqual({ status: "loading" });
-
-    // register throws a programming bug (TypeError), not an ApiError
-    mockedApi.post.mockRejectedValue(new TypeError("Cannot read properties of undefined"));
-
-    await act(async () => {
-      await result.current.register("a@b.com", "Bob", "password").catch(() => {});
-    });
-
-    // Should stay in loading — TypeError is a programming bug, not an auth failure.
-    expect(result.current.state).toEqual({ status: "loading" });
   });
 
   it("useAuth throws outside provider", () => {
