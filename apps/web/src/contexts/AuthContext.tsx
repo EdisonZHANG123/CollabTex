@@ -18,9 +18,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     initialState,
   );
   // Cancellation sentinel for verifyAuth race conditions.
-  // verifyAuth is fire-and-forget (not awaited), so login/register/logout/retryAuth
+  // verifyAuth is fire-and-forget (not awaited), so login/register/logout
   // must cancel any in-flight verification before proceeding — otherwise a stale
   // verifyAuth response could overwrite state set by the newer operation.
+  // retryAuth both cancels the current request AND starts a new one, since it
+  // replaces rather than just invalidates the in-flight verification.
   const cancelledRef = useRef({ cancelled: false });
 
   const verifyAuth = (cancelled: { cancelled: boolean }) => {
@@ -39,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (cancelled.cancelled) return;
         if (error instanceof ApiError && error.status === 401) {
+          // Token rejected — no valid session
           localStorage.removeItem("token");
           dispatch({ type: "VERIFY_INVALID_RESPONSE" });
         } else {
@@ -60,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cancelledRef.current = cancelled;
 
     if (!storedToken) {
+      // Token removed between init and effect (e.g. another tab logged out)
       if (!cancelled.cancelled) dispatch({ type: "VERIFY_INVALID_RESPONSE" });
     } else {
       verifyAuth(cancelled);
