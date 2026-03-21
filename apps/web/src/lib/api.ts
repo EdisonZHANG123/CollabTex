@@ -1,5 +1,7 @@
 const BASE_URL = "/api";
 
+// Sentinel for network errors (fetch failures, timeouts). 0 is not a valid HTTP
+// status code, matching the XMLHttpRequest convention for network failures.
 export const NETWORK_ERROR_STATUS = 0 as const;
 
 export class ApiError extends Error {
@@ -51,7 +53,8 @@ async function request<T>(
 
     try {
       const data = await res.json();
-      // Handles both string errors and structured errors with message + fields.
+      // Handles string errors (per API spec) and structured errors with
+      // message + fields (for future validation endpoints).
       if (data.error) {
         if (typeof data.error === "string") {
           message = data.error;
@@ -72,7 +75,8 @@ async function request<T>(
   }
 
   if (res.status === 204) {
-    // DELETE and several PATCH endpoints (move, rename) return 204 per the API spec.
+    // DELETE endpoints and some PATCH endpoints (nodes/move, nodes/rename) return 204 per
+    // the API spec. Other PATCH endpoints return 200 with JSON and won't reach this branch.
     // Methods not expected to return 204 indicate an API contract mismatch — throw
     // rather than return undefined as T, which would cause opaque destructuring errors.
     if (method === "DELETE" || method === "PATCH") return undefined as T;

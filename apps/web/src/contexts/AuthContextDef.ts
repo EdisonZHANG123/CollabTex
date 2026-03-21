@@ -53,6 +53,8 @@ export function authReducer(state: AuthState, action: AuthAction): AuthState {
     // so staying in refreshing would leave the UI stuck).
     // States with a confirmed session (`authenticated`, `backgroundError`)
     // are preserved — the caller receives the error via the re-thrown exception.
+    // The `error` state is also preserved — if verification failed and a subsequent
+    // login/register also fails, the original error remains visible.
     case "AUTH_OPERATION_FAILED":
       return state.status === "loading" || state.status === "refreshing"
         ? { status: "unauthenticated" }

@@ -86,12 +86,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
       } satisfies LoginRequest);
       if (!data.token || !data.user) {
-        throw new ApiError(0, "Invalid server response");
+        throw new ApiError(422, "Invalid server response: missing token or user");
       }
       localStorage.setItem("token", data.token);
       dispatch({ type: "AUTH_SUCCESS", user: data.user });
     } catch (error) {
-      dispatch({ type: "AUTH_OPERATION_FAILED" });
+      if (error instanceof ApiError) {
+        dispatch({ type: "AUTH_OPERATION_FAILED" });
+      }
       throw error;
     }
   }, []);
@@ -106,12 +108,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
       } satisfies RegisterRequest);
       if (!data.token || !data.user) {
-        throw new ApiError(0, "Invalid server response");
+        throw new ApiError(422, "Invalid server response: missing token or user");
       }
       localStorage.setItem("token", data.token);
       dispatch({ type: "AUTH_SUCCESS", user: data.user });
     } catch (error) {
-      dispatch({ type: "AUTH_OPERATION_FAILED" });
+      if (error instanceof ApiError) {
+        dispatch({ type: "AUTH_OPERATION_FAILED" });
+      }
       throw error;
     }
   }, []);

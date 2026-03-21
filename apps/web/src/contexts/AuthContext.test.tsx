@@ -157,7 +157,7 @@ describe("AuthContext", () => {
 
     await expect(
       act(() => result.current.login("a@b.com", "password")),
-    ).rejects.toThrow("Invalid server response");
+    ).rejects.toThrow("Invalid server response: missing token or user");
 
     expect(result.current.state).toEqual({ status: "unauthenticated" });
     expect(localStorage.getItem("token")).toBeNull();
@@ -210,7 +210,7 @@ describe("AuthContext", () => {
 
     await expect(
       act(() => result.current.register("a@b.com", "Bob", "password")),
-    ).rejects.toThrow("Invalid server response");
+    ).rejects.toThrow("Invalid server response: missing token or user");
 
     expect(result.current.state).toEqual({ status: "unauthenticated" });
     expect(localStorage.getItem("token")).toBeNull();
@@ -1009,6 +1009,63 @@ describe("AuthContext", () => {
 
     expect(result.current.state).toEqual({ status: "unauthenticated" });
     consoleSpy.mockRestore();
+  });
+
+  it("login() does not dispatch AUTH_OPERATION_FAILED for non-ApiError", async () => {
+    mockedApi.post.mockRejectedValue(new TypeError("Cannot read properties of undefined"));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await expect(
+      act(() => result.current.login("a@b.com", "password")),
+    ).rejects.toThrow(TypeError);
+
+    // State should NOT be reset to unauthenticated — non-ApiError should not
+    // trigger AUTH_OPERATION_FAILED dispatch. From initial unauthenticated state,
+    // since no dispatch happens, it stays unauthenticated (same value but for
+    // the right reason). The key difference is observable from loading/refreshing states.
+    expect(result.current.state).toEqual({ status: "unauthenticated" });
+  });
+
+  it("login() does not reset loading state for non-ApiError", async () => {
+    localStorage.setItem("token", "old-token");
+
+    // verifyAuth hangs forever — keeps state in loading
+    mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.state).toEqual({ status: "loading" });
+
+    // login throws a programming bug (TypeError), not an ApiError
+    mockedApi.post.mockRejectedValue(new TypeError("Cannot read properties of undefined"));
+
+    await act(async () => {
+      await result.current.login("a@b.com", "password").catch(() => {});
+    });
+
+    // Should stay in loading — TypeError is a programming bug, not an auth failure.
+    // AUTH_OPERATION_FAILED should NOT be dispatched for non-ApiError.
+    expect(result.current.state).toEqual({ status: "loading" });
+  });
+
+  it("register() does not reset loading state for non-ApiError", async () => {
+    localStorage.setItem("token", "old-token");
+
+    // verifyAuth hangs forever — keeps state in loading
+    mockedApi.get.mockImplementationOnce(() => new Promise(() => {}));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.state).toEqual({ status: "loading" });
+
+    // register throws a programming bug (TypeError), not an ApiError
+    mockedApi.post.mockRejectedValue(new TypeError("Cannot read properties of undefined"));
+
+    await act(async () => {
+      await result.current.register("a@b.com", "Bob", "password").catch(() => {});
+    });
+
+    // Should stay in loading — TypeError is a programming bug, not an auth failure.
+    expect(result.current.state).toEqual({ status: "loading" });
   });
 
   it("useAuth throws outside provider", () => {
