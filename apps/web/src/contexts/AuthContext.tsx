@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from "react";
 import type {
   AuthUser,
   AuthResponse,
@@ -17,6 +17,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // must cancel any in-flight verification before proceeding — otherwise a stale
   // verifyAuth response could overwrite state set by the newer operation.
   const cancelledRef = useRef({ cancelled: false });
+  // Ref to current state so useCallback-wrapped functions can read fresh state
+  // without depending on `state` in their dependency arrays.
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   const verifyAuth = (cancelled: { cancelled: boolean }, previousUser?: AuthUser) => {
     api
@@ -24,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((data) => {
         if (cancelled.cancelled) return;
         if (!data.user) {
+          console.warn("GET /auth/me returned 200 but no user data. Possible API contract mismatch.", data);
           localStorage.removeItem("token");
           setState({ status: "unauthenticated" });
           return;
@@ -75,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string) => {
     cancelledRef.current.cancelled = true;
     try {
       const data = await api.post<AuthResponse>("/auth/login", {
@@ -94,9 +99,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       throw error;
     }
-  };
+  }, []);
 
-  const register = async (email: string, name: string, password: string) => {
+  const register = useCallback(async (email: string, name: string, password: string) => {
     cancelledRef.current.cancelled = true;
     try {
       const data = await api.post<AuthResponse>("/auth/register", {
@@ -116,9 +121,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       throw error;
     }
-  };
+  }, []);
 
-  const retryAuth = () => {
+  const retryAuth = useCallback(() => {
     // Nothing to retry without a stored token
     if (!localStorage.getItem("token")) {
       setState({ status: "unauthenticated" });
@@ -127,12 +132,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cancelledRef.current.cancelled = true;
     const cancelled = { cancelled: false };
     cancelledRef.current = cancelled;
-    // Capture current user so we can use refreshing (keeps UI visible)
-    // instead of loading (replaces UI with spinner).
+    // Read from stateRef to avoid stale closure over `state`.
+    const currentState = stateRef.current;
     const previousUser =
-      state.status === "authenticated" ? state.user :
-      state.status === "backgroundError" ? state.user :
-      state.status === "refreshing" ? state.user :
+      currentState.status === "authenticated" ? currentState.user :
+      currentState.status === "backgroundError" ? currentState.user :
+      currentState.status === "refreshing" ? currentState.user :
       undefined;
     if (previousUser) {
       setState({ status: "refreshing", user: previousUser });
@@ -140,18 +145,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setState({ status: "loading" });
     }
     verifyAuth(cancelled, previousUser);
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     cancelledRef.current.cancelled = true;
     localStorage.removeItem("token");
     setState({ status: "unauthenticated" });
-  };
+  }, []);
+
+  const value = useMemo(
+    () => ({ state, login, register, logout, retryAuth }),
+    [state, login, register, logout, retryAuth],
+  );
 
   return (
-    <AuthContext
-      value={{ state, login, register, logout, retryAuth }}
-    >
+    <AuthContext value={value}>
       {children}
     </AuthContext>
   );
