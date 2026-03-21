@@ -66,8 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cancelledRef.current = cancelled;
 
     if (!storedToken) {
-      // Token may have been removed between render and effect (e.g. another tab).
-      // Deferred to satisfy react-hooks/set-state-in-effect.
+      // Token may have been removed between initial render and effect (e.g. another tab).
+      // Deferred via queueMicrotask to avoid setState during render commit phase.
       queueMicrotask(() => {
         if (!cancelled.cancelled) setState({ status: "unauthenticated" });
       });
@@ -81,6 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
+    // Cancel any in-flight verifyAuth. No sentinel needed for login itself:
+    // login is awaited by callers, so concurrent calls are the caller's responsibility.
     cancelledRef.current.cancelled = true;
     try {
       const data = await api.post<AuthResponse>("/auth/login", {
@@ -102,6 +104,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(async (email: string, name: string, password: string) => {
+    // Cancel any in-flight verifyAuth. No sentinel needed for register itself:
+    // register is awaited by callers, so concurrent calls are the caller's responsibility.
     cancelledRef.current.cancelled = true;
     try {
       const data = await api.post<AuthResponse>("/auth/register", {

@@ -34,6 +34,7 @@ async function request<T>(
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30_000),
     });
   } catch (err) {
     // Status 0 is a sentinel for network errors (no HTTP response received)
@@ -68,7 +69,11 @@ async function request<T>(
   }
 
   if (res.status === 204) {
-    return undefined as T;
+    // Only DELETE is expected to return 204. Other methods getting 204 indicates
+    // an API contract mismatch — throw rather than return undefined as T, which
+    // would cause opaque destructuring errors at the call site.
+    if (method === "DELETE") return undefined as T;
+    throw new ApiError(204, `Unexpected empty response from ${method} ${path}`);
   }
 
   try {

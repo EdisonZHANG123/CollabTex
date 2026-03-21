@@ -21,11 +21,11 @@ describe("api", () => {
   it("sends GET request with correct method and path", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ data: 1 }));
     await api.get("/test");
-    expect(mockFetch).toHaveBeenCalledWith("/api/test", {
+    expect(mockFetch).toHaveBeenCalledWith("/api/test", expect.objectContaining({
       method: "GET",
       headers: {},
       body: undefined,
-    });
+    }));
   });
 
   it("attaches Bearer token from localStorage", async () => {
@@ -52,31 +52,31 @@ describe("api", () => {
   it("sends POST with JSON body and Content-Type", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
     await api.post("/items", { name: "test" });
-    expect(mockFetch).toHaveBeenCalledWith("/api/items", {
+    expect(mockFetch).toHaveBeenCalledWith("/api/items", expect.objectContaining({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "test" }),
-    });
+    }));
   });
 
   it("sends POST without body and omits Content-Type", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
     await api.post("/endpoint");
-    expect(mockFetch).toHaveBeenCalledWith("/api/endpoint", {
+    expect(mockFetch).toHaveBeenCalledWith("/api/endpoint", expect.objectContaining({
       method: "POST",
       headers: {},
       body: undefined,
-    });
+    }));
   });
 
   it("sends PATCH with JSON body", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ id: 1, name: "updated" }));
     const result = await api.patch("/items/1", { name: "updated" });
-    expect(mockFetch).toHaveBeenCalledWith("/api/items/1", {
+    expect(mockFetch).toHaveBeenCalledWith("/api/items/1", expect.objectContaining({
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "updated" }),
-    });
+    }));
     expect(result).toEqual({ id: 1, name: "updated" });
   });
 
@@ -87,11 +87,11 @@ describe("api", () => {
       json: () => Promise.reject(new Error("no body")),
     });
     await api.delete("/items/1");
-    expect(mockFetch).toHaveBeenCalledWith("/api/items/1", {
+    expect(mockFetch).toHaveBeenCalledWith("/api/items/1", expect.objectContaining({
       method: "DELETE",
       headers: {},
       body: undefined,
-    });
+    }));
   });
 
   it("parses and returns JSON response", async () => {
@@ -242,6 +242,25 @@ describe("api", () => {
       json: () => Promise.reject(new TypeError("Cannot read properties")),
     });
     await expect(api.get("/broken")).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it("passes an AbortSignal timeout to fetch", async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
+    await api.get("/test");
+    const options = mockFetch.mock.calls[0][1];
+    expect(options.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("throws ApiError on non-DELETE 204 response", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 204,
+      json: () => Promise.reject(new Error("no body")),
+    });
+    await expect(api.get("/items")).rejects.toMatchObject({
+      status: 204,
+      message: expect.stringContaining("Unexpected empty response"),
+    });
   });
 
   it("throws ApiError when success response has malformed JSON", async () => {
